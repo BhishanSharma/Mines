@@ -1,0 +1,218 @@
+rules_version = '2';
+
+// Mines — Firestore security rules (no backend required).
+//
+// IMPORTANT: the game economy is computed on the device, so these rules can
+// LIMIT how much damage a tampered client can do, but cannot make balances
+// tamper-proof. What they do guarantee:
+//   * a signed-in user can only touch their own data;
+//   * counters can only move one game at a time, and scores only with a game;
+//   * coins / gems / hearts stay inside sane per-write bounds;
+//   * game history and wallet-ledger entries are append-only (no edits);
+//   * feedback can't be written under someone else's identity or be oversized.
+//
+// Tune the two MAX_* values below to match your Remote Config prize ceilings.
+// Pair these rules with Firebase App Check (see MinesApplication) and turn on
+// App Check enforcement for Cloud Firestore in the Firebase console.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- tunables -------------------------------------------------------
+    function maxCoinCredit() { return 20000; }  // most coins one write may add
+    function maxGemCredit()  { return 100; }    // most gems one write may add
+    function maxHearts()     { return 5; }
+    function maxScoreGain()  { return 350; }    // best single-game score (HARD fast win)
+    function maxScoreLoss()  { return 80; }     // worst single-game penalty
+
+    // ---- helpers --------------------------------------------------------
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    function step(b, a, k, lo, hi) {
+      return (a.get(k, 0) - b.get(k, 0)) >= lo && (a.get(k, 0) - b.get(k, 0)) <= hi;
+    }
+
+    function userFields() {
+      return [
+        'name', 'email', 'photoUrl', 'createdAt',
+        'totalGames', 'totalWins', 'totalLosses', 'totalScore',
+        'easyGames', 'easyWins', 'easyScore',
+        'mediumGames', 'mediumWins', 'mediumScore',
+        'hardGames', 'hardWins', 'hardScore',
+        'coins', 'diamonds', 'redeemTimestamps',
+        'hearts', 'heartsRegenAnchor',
+        'conversionDateIst', 'conversionsUsedToday',
+        'ownedStoreItemIds', 'equippedBoardThemeId',
+        'equippedCellSkinId', 'equippedAvatarId'
+      ];
+    }
+
+    // One game per write: games/wins/losses move by at most 1 and agree.
+    function countersOk(b, a) {
+      return step(b, a, 'totalGames', 0, 1)
+        && step(b, a, 'totalWins', 0, 1)
+        && step(b, a, 'totalLosses', 0, 1)
+        && step(b, a, 'easyGames', 0, 1) && step(b, a, 'easyWins', 0, 1)
+        && step(b, a, 'mediumGames', 0, 1) && step(b, a, 'mediumWins', 0, 1)
+        && step(b, a, 'hardGames', 0, 1) && step(b, a, 'hardWins', 0, 1)
+        && (a.get('totalGames', 0) - b.get('totalGames', 0))
+             == (a.get('totalWins', 0) - b.get('totalWins', 0))
+              + (a.get('totalLosses', 0) - b.get('totalLosses', 0))
+        && (a.get('totalGames', 0) - b.get('totalGames', 0))
+             == (a.get('easyGames', 0) - b.get('easyGames', 0))
+              + (a.get('mediumGames', 0) - b.get('mediumGames', 0))
+              + (a.get('hardGames', 0) - b.get('hardGames', 0));
+    }
+
+    // Scores are floored at 0, change by at most one game's worth, and can
+    // only go UP in the same write that records a game.
+    function scoreOk(b, a, k) {
+      return a.get(k, 0) >= 0
+        && step(b, a, k, -maxScoreLoss(), maxScoreGain())
+        && ((a.get(k, 0) - b.get(k, 0)) <= 0
+            || (a.get('totalGames', 0) - b.get('totalGames', 0)) == 1);
+    }
+
+    function scoresOk(b, a) {
+      return scoreOk(b, a, 'totalScore') && scoreOk(b, a, 'easyScore')
+        && scoreOk(b, a, 'mediumScore') && scoreOk(b, a, 'hardScore');
+    }
+
+    function walletOk(b, a) {
+      return a.get('coins', 0) >= 0
+        && a.get('diamonds', 0) >= 0
+        && step(b, a, 'coins', -1000000, maxCoinCredit())
+        && step(b, a, 'diamonds', -1000000, maxGemCredit())
+        && a.get('hearts', maxHearts()) >= 0
+        && a.get('hearts', maxHearts()) <= maxHearts()
+        && a.get('heartsRegenAnchor', 0) <= request.time.toMillis() + 604800000
+        && a.get('conversionsUsedToday', 0) >= 0
+        && a.get('conversionsUsedToday', 0) <= 20;
+    }
+
+    // Owned items can only be added (never silently dropped), within reason.
+    function storeOk(b, a) {
+      return a.get('ownedStoreItemIds', []).size() <= 100
+        && a.get('ownedStoreItemIds', []).hasAll(b.get('ownedStoreItemIds', []))
+        && (a.get('ownedStoreItemIds', []).size()
+              - b.get('ownedStoreItemIds', []).size()) <= 25
+        && a.get('redeemTimestamps', []).size() <= 100;
+    }
+
+    function userUpdateOk(b, a) {
+      let changed = a.diff(b).affectedKeys();
+      return changed.hasOnly(userFields())
+        // createdAt may be filled in once, never rewritten
+        && (!changed.hasAny(['createdAt']) || !('createdAt' in b))
+        // email must match the signed-in Google account
+        && (!changed.hasAny(['email']) || a.email == request.auth.token.email)
+        && countersOk(b, a)
+        && scoresOk(b, a)
+        && walletOk(b, a)
+        && storeOk(b, a);
+    }
+
+    // ---- users/{uid} ----------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      // First sign-in: every counter, coin and gem starts at zero.
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(userFields())
+        && request.resource.data.get('email', request.auth.token.email)
+             == request.auth.token.email
+        && request.resource.data.get('totalGames', 0) == 0
+        && request.resource.data.get('totalWins', 0) == 0
+        && request.resource.data.get('totalLosses', 0) == 0
+        && request.resource.data.get('totalScore', 0) == 0
+        && request.resource.data.get('coins', 0) == 0
+        && request.resource.data.get('diamonds', 0) == 0;
+
+      allow update: if isOwner(uid)
+        && userUpdateOk(resource.data, request.resource.data);
+
+      allow delete: if isOwner(uid);
+
+      // ---- games: append-only history -----------------------------------
+      match /games/{gameId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(
+               ['difficulty', 'score', 'result', 'duration', 'createdAt'])
+          && request.resource.data.difficulty in ['EASY', 'MEDIUM', 'HARD']
+          && request.resource.data.result in ['WIN', 'LOSS']
+          && request.resource.data.score is int
+          && request.resource.data.score >= -maxScoreLoss()
+          && request.resource.data.score <= maxScoreGain()
+          && (request.resource.data.result == 'WIN'
+                ? request.resource.data.score >= 40
+                : request.resource.data.score <= 70)
+          && request.resource.data.duration is int
+          && request.resource.data.duration >= 0
+          && request.resource.data.duration <= 86400
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid);  // needed by "delete my account"
+      }
+
+      // ---- walletTransactions: append-only ledger -----------------------
+      match /walletTransactions/{opId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(
+               ['type', 'coinsDelta', 'gemsDelta', 'livesDelta',
+                'createdAtMillis', 'createdAt', 'source'])
+          && request.resource.data.type in [
+               'GAME_WIN', 'GAME_LOSS', 'WIN_AD_BONUS', 'LIFE_RECOVERY_AD',
+               'LUCK_SPIN', 'COINS_TO_GEMS', 'GEMS_TO_COINS', 'STORE_PURCHASE',
+               'HEART_REFILL', 'GUEST_MIGRATION']
+          && request.resource.data.coinsDelta is int
+          && request.resource.data.coinsDelta >= -1000000
+          && request.resource.data.coinsDelta <= maxCoinCredit()
+          && request.resource.data.gemsDelta is int
+          && request.resource.data.gemsDelta >= -1000000
+          && request.resource.data.gemsDelta <= maxGemCredit()
+          && request.resource.data.livesDelta is int
+          && request.resource.data.livesDelta >= -maxHearts()
+          && request.resource.data.livesDelta <= maxHearts()
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid);  // needed by "delete my account"
+      }
+    }
+
+    // ---- feedback -------------------------------------------------------
+    // Guests may send feedback too (no auth), so create is open but strictly
+    // shaped. A signed-in sender can't claim another user's id.
+    match /feedback/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['userId', 'userName', 'userEmail', 'description',
+             'screenshotCount', 'screenshots', 'createdAt'])
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 2000
+        && request.resource.data.userName is string
+        && request.resource.data.userName.size() <= 200
+        && request.resource.data.userEmail is string
+        && request.resource.data.userEmail.size() <= 320
+        && request.resource.data.screenshotCount is int
+        && request.resource.data.screenshotCount >= 0
+        && request.resource.data.screenshotCount <= 3
+        && request.resource.data.get('screenshots', []).size() <= 3
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.userId == null
+            || (signedIn() && request.resource.data.userId == request.auth.uid));
+
+      // Owners can read/delete their own feedback (used by "delete my account").
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
