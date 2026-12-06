@@ -28,10 +28,20 @@ val testRewardedAdUnitId = "/21775744923/example/rewarded"
 val releaseAdMobAppId = adProperty("ADMOB_APP_ID")
 val releaseRewardedAdUnitId = adProperty("ADMOB_REWARDED_AD_UNIT_ID")
 
-if (releaseAdMobAppId == null || releaseRewardedAdUnitId == null) {
-    logger.warn(
-        "WARNING: ADMOB_APP_ID / ADMOB_REWARDED_AD_UNIT_ID are not set - " +
-            "RELEASE builds will show Google TEST ads and earn nothing."
+val isReleaseBuild = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+
+val appIdOk = releaseAdMobAppId
+    ?.let { it.matches(Regex("""ca-app-pub-\d{16}~\d{10}""")) && "3940256099942544" !in it } == true
+val unitIdOk = releaseRewardedAdUnitId
+    ?.let { it.matches(Regex("""ca-app-pub-\d{16}/\d{10}""")) && "3940256099942544" !in it } == true
+
+if (isReleaseBuild && (!appIdOk || !unitIdOk)) {
+    throw GradleException(
+        "Release build needs real AdMob IDs in local.properties:\n" +
+                "  ADMOB_APP_ID=ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy\n" +
+                "  ADMOB_REWARDED_AD_UNIT_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz"
     )
 }
 
@@ -53,10 +63,12 @@ android {
 
     buildTypes {
         debug {
+            manifestPlaceholders["admobAppId"] = testAdMobAppId
             buildConfigField("String", "ADMOB_APP_ID", "\"$testAdMobAppId\"")
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$testRewardedAdUnitId\"")
         }
         release {
+            manifestPlaceholders["admobAppId"] = releaseAdMobAppId ?: testAdMobAppId
             buildConfigField("String", "ADMOB_APP_ID", "\"${releaseAdMobAppId ?: testAdMobAppId}\"")
             buildConfigField(
                 "String",

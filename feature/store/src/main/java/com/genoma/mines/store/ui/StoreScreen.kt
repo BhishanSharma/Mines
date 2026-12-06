@@ -309,11 +309,13 @@ private fun RedeemCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = "$remainingConversions of $maxRedemptionsPerWindow conversions remaining today (IST)",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
+            if (maxRedemptionsPerWindow < 1_000) {
+                Text(
+                    text = "$remainingConversions of $maxRedemptionsPerWindow conversions remaining today (IST)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+            }
 
             if (dailyLimitReached && nextUnlockMillis != null) {
                 Text(

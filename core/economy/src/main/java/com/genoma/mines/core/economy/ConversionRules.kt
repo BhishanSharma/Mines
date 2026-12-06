@@ -38,7 +38,7 @@ object ConversionRules {
 
     const val COINS_PER_GEM = 500
     const val DEFAULT_DAILY_LIMIT = 3
-    const val MAX_DAILY_LIMIT = 20
+    const val MAX_DAILY_LIMIT = 1_000_000
 
     /** Remote Config may lower or raise the limit within safe bounds; 0 disables conversions. */
     fun sanitizeLimit(limit: Int): Int = limit.coerceIn(0, MAX_DAILY_LIMIT)
