@@ -1,7 +1,38 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
+}
+
+// Real AdMob IDs are NOT committed. Put them in local.properties (git-ignored)
+// or in ~/.gradle/gradle.properties:
+//   ADMOB_APP_ID=ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy
+//   ADMOB_REWARDED_AD_UNIT_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz
+// Debug builds ALWAYS use Google's test ads (tapping your own live ads can get
+// the AdMob account suspended). Release builds use the real IDs.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun adProperty(name: String): String? =
+    (localProperties.getProperty(name) ?: providers.gradleProperty(name).orNull)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+val testAdMobAppId = "ca-app-pub-3940256099942544~3347511713"
+val testRewardedAdUnitId = "/21775744923/example/rewarded"
+
+val releaseAdMobAppId = adProperty("ADMOB_APP_ID")
+val releaseRewardedAdUnitId = adProperty("ADMOB_REWARDED_AD_UNIT_ID")
+
+if (releaseAdMobAppId == null || releaseRewardedAdUnitId == null) {
+    logger.warn(
+        "WARNING: ADMOB_APP_ID / ADMOB_REWARDED_AD_UNIT_ID are not set - " +
+            "RELEASE builds will show Google TEST ads and earn nothing."
+    )
 }
 
 android {
@@ -21,7 +52,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "ADMOB_APP_ID", "\"$testAdMobAppId\"")
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$testRewardedAdUnitId\"")
+        }
         release {
+            buildConfigField("String", "ADMOB_APP_ID", "\"${releaseAdMobAppId ?: testAdMobAppId}\"")
+            buildConfigField(
+                "String",
+                "ADMOB_REWARDED_AD_UNIT_ID",
+                "\"${releaseRewardedAdUnitId ?: testRewardedAdUnitId}\""
+            )
             optimization {
                 enable = true
             }
@@ -35,6 +76,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -76,6 +118,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.analytics)
+    // App Check: Play Integrity in release, debug provider in debug builds.
+    releaseImplementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
 
     // Google Mobile Ads Next-Gen + consent (UMP)
     implementation(libs.gma.nextgen)

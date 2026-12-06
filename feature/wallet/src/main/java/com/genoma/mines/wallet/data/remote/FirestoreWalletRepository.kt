@@ -71,11 +71,15 @@ class FirestoreWalletRepository(
         callbackFlow {
             val registration = userDoc(uid)
                 .collection(WalletTransactionDocs.COLLECTION)
-                .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+                // createdAt is set (server timestamp) on every ledger entry,
+                // including older ones that have no createdAtMillis field -
+                // ordering by that field would silently hide them.
+                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(HISTORY_LIMIT)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         // History is informational; never break the wallet over it.
+                        android.util.Log.w("FirestoreWallet", "Wallet history unavailable", error)
                         trySend(emptyList())
                         return@addSnapshotListener
                     }

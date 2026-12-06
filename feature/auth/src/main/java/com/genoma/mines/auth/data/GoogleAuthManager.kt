@@ -5,12 +5,14 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.tasks.await
 import com.genoma.mines.auth.domain.UserProfile
@@ -131,76 +133,108 @@ class GoogleAuthManager(
     }
 
     /**
-     * Permanently deletes the signed-in Firebase Auth user.
+     * Permanently deletes the signed-in account and its data, in this order:
      *
-     * Deleting an account is a "sensitive" Firebase operation that only
-     * succeeds shortly after the user last signed in. If the session has
-     * gone stale, Firebase reports that with
-     * [FirebaseAuthRecentLoginRequiredException] instead of deleting the
-     * account — in that case this silently re-runs Google sign-in to
-     * refresh the session, then retries the deletion once.
+     * 1. **Re-authenticate as the current account.** Firebase only allows
+     *    deleting an account shortly after sign-in, and the Google account
+     *    chooser lets the person pick *any* account. Using `reauthenticate`
+     *    (instead of signing in again) means a different account is rejected
+     *    rather than silently becoming the one that gets deleted.
+     * 2. **Delete the account's data** via [deleteData] - this needs the
+     *    still-valid credentials, so it must come before step 3.
+     * 3. **Delete the Firebase Auth user.**
      *
-     * Call this only after any account data (e.g. Firestore documents)
-     * has already been removed, since deleting the user invalidates the
-     * credentials needed to authorize those deletes.
+     * Because nothing is deleted until re-authentication has succeeded,
+     * cancelling or choosing the wrong account leaves everything untouched.
+     * If step 3 fails after step 2, the data is already gone; running the
+     * deletion again is safe and finishes the job.
      */
     suspend fun deleteAccount(
         webClientId: String,
-        activity: Activity
+        activity: Activity,
+        deleteData: suspend (uid: String) -> Unit
     ): AccountDeletionResult {
 
         val user = firebaseAuth.currentUser
             ?: return AccountDeletionResult.Failure("No signed-in user")
+        val uid = user.uid
 
-        suspend fun clearLocalCredentialState() {
-            try {
-                credentialManager.clearCredentialState(
-                    ClearCredentialStateRequest()
-                )
-            } catch (e: Exception) {
-                // Nothing to clear.
-            }
+        reauthenticate(user, webClientId, activity)?.let { return it }
+
+        try {
+            deleteData(uid)
+        } catch (e: Exception) {
+            return AccountDeletionResult.Failure(
+                e.message ?: "Couldn't delete your data. Please try again."
+            )
         }
 
         return try {
-
             user.delete().await()
             clearLocalCredentialState()
             AccountDeletionResult.Success
-
-        } catch (e: FirebaseAuthRecentLoginRequiredException) {
-
-            when (val reauth = signIn(webClientId, activity)) {
-
-                is GoogleSignInResult.Success -> {
-                    try {
-                        firebaseAuth.currentUser?.delete()?.await()
-                        clearLocalCredentialState()
-                        AccountDeletionResult.Success
-                    } catch (retryError: Exception) {
-                        AccountDeletionResult.Failure(
-                            retryError.message ?: "Failed to delete account"
-                        )
-                    }
-                }
-
-                is GoogleSignInResult.Failure -> {
-                    AccountDeletionResult.Failure(
-                        "Please sign in again to confirm account deletion"
-                    )
-                }
-
-                GoogleSignInResult.Cancelled -> {
-                    AccountDeletionResult.Failure(
-                        "Account deletion cancelled"
-                    )
-                }
-            }
-
         } catch (e: Exception) {
             AccountDeletionResult.Failure(
-                e.message ?: "Failed to delete account"
+                "Your data was removed, but the sign-in itself couldn't be " +
+                        "deleted yet. Please tap Delete account again."
             )
+        }
+    }
+
+    /**
+     * Asks the person to confirm with Google and re-authenticates [user].
+     * Returns `null` on success, or the failure to report.
+     */
+    private suspend fun reauthenticate(
+        user: FirebaseUser,
+        webClientId: String,
+        activity: Activity
+    ): AccountDeletionResult.Failure? {
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
+            .setAutoSelectEnabled(false)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        return try {
+            val credential = credentialManager.getCredential(
+                context = activity,
+                request = request
+            ).credential
+
+            if (
+                credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                user.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).await()
+                null
+            } else {
+                AccountDeletionResult.Failure("Unexpected credential type")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            AccountDeletionResult.Failure("Account deletion cancelled")
+        } catch (e: FirebaseAuthException) {
+            // Typically ERROR_USER_MISMATCH: a different Google account was picked.
+            AccountDeletionResult.Failure(
+                "Please choose the same Google account you are signed in with."
+            )
+        } catch (e: Exception) {
+            AccountDeletionResult.Failure(
+                e.message ?: "Couldn't confirm your account. Please try again."
+            )
+        }
+    }
+
+    private suspend fun clearLocalCredentialState() {
+        try {
+            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: Exception) {
+            // Nothing to clear.
         }
     }
 }
