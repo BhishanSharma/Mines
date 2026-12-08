@@ -34,6 +34,8 @@ import com.genoma.mines.economy.HeartRefillResult
 import com.genoma.mines.economy.HeartRefillService
 import com.genoma.mines.economy.StorePurchaseResult
 import com.genoma.mines.economy.StorePurchaseService
+import com.genoma.mines.economy.PendingGameResult
+import com.genoma.mines.economy.PendingGameResultStore
 import com.genoma.mines.economy.PendingSettlementStore
 import com.genoma.mines.economy.SettlementProcessor
 import com.genoma.mines.economy.SettlementResult
@@ -79,13 +81,19 @@ import com.genoma.mines.store.data.StoreCatalog
 import com.genoma.mines.session.UserSession
 import com.genoma.mines.userfeedback.data.FeedbackSubmission
 import com.genoma.mines.userfeedback.data.FirestoreFeedbackRepository
+import com.genoma.mines.userfeedback.data.ScreenshotEncoder
 import com.genoma.mines.userfeedback.ui.FeedbackData
 import com.genoma.mines.wallet.data.CoinWalletDataStore
 import com.genoma.mines.wallet.data.RedeemStatus
 import com.genoma.mines.wallet.data.WalletRepository
 import com.genoma.mines.wallet.data.WalletRepositoryImpl
 import com.genoma.mines.wallet.data.remote.FirestoreWalletRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -98,6 +106,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Date
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -134,13 +143,20 @@ class MinesweeperViewModel(
 
     private val feedbackRepository = FirestoreFeedbackRepository()
 
+    private val firestoreGames = FirestoreGameRepository()
+
     private val gameRepository: GameRepository = GameRepositoryImpl(
         sessionManager = sessionManager,
         guestRepository = GuestGameRepository(
             GuestGameDatabase.getInstance(application).guestGameDao()
         ),
-        firestoreRepository = FirestoreGameRepository()
+        firestoreRepository = firestoreGames
     )
+
+    /** Finished games that haven't reached the player's account yet. */
+    private val pendingGameResults = PendingGameResultStore(application)
+    private val gameResultFlushMutex = Mutex()
+    private val discardedGameOwners = mutableSetOf<String>()
 
     private var gameResultSaved = false
 
@@ -420,6 +436,12 @@ class MinesweeperViewModel(
                 settlements.processPending()
             } catch (exception: Exception) {
                 Log.w(TAG, "Pending settlement retry failed", exception)
+            }
+
+            try {
+                flushPendingGameResults()
+            } catch (exception: Exception) {
+                Log.w(TAG, "Pending game result retry failed", exception)
             }
         }
     }
@@ -890,8 +912,10 @@ class MinesweeperViewModel(
         )
 
         val isWin = result == GameResultType.WIN
+        // Captured now: a new game replaces gameId before the uploads finish.
+        val resultId = "game-$gameId"
         val settlement = PendingSettlement(
-            id = "game-$gameId",
+            id = resultId,
             owner = settlements.currentOwner(),
             type = if (isWin) WalletTransactionType.GAME_WIN else WalletTransactionType.GAME_LOSS,
             plan = GameSettlementRules.forGame(
@@ -927,7 +951,7 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
-                recordResultAndCelebrate(state, result, score, gameResult)
+                recordResultAndCelebrate(state, result, score, gameResult, resultId)
             } catch (exception: Exception) {
                 Log.w(TAG, "Couldn't record game history", exception)
             }
@@ -935,6 +959,23 @@ class MinesweeperViewModel(
     }
 
     private suspend fun recordResultAndCelebrate(
+        state: GameState,
+        result: GameResultType,
+        score: Int,
+        gameResult: GameResult,
+        resultId: String
+    ) {
+        try {
+            recordCelebrations(state, result, score, gameResult)
+        } finally {
+            // The result must be stored even if reading the history or the
+            // celebration logic failed (for example while offline), and even
+            // if this screen is already being torn down.
+            withContext(NonCancellable) { saveResultDurably(resultId, gameResult) }
+        }
+    }
+
+    private suspend fun recordCelebrations(
         state: GameState,
         result: GameResultType,
         score: Int,
@@ -1033,8 +1074,68 @@ class MinesweeperViewModel(
                 _celebrationEvents.value =
                     _celebrationEvents.value + newCelebrations
             }
+        }
+    }
 
+    /**
+     * Guests save straight to the on-device database. Signed-in players go
+     * through a durable queue first, because Firestore transactions fail
+     * offline: the result is kept until it uploads, then removed.
+     */
+    private suspend fun saveResultDurably(resultId: String, gameResult: GameResult) {
+        val owner = settlements.currentOwner()
+
+        if (owner == PendingSettlement.GUEST_OWNER) {
             gameRepository.saveGameResult(gameResult)
+            return
+        }
+
+        val accepted = gameResultFlushMutex.withLock { owner !in discardedGameOwners }
+        if (!accepted) return
+
+        pendingGameResults.add(PendingGameResult(resultId, owner, gameResult))
+        flushPendingGameResults()
+    }
+
+    /** Uploads queued games for the signed-in account; stops at the first connection problem. */
+    private suspend fun flushPendingGameResults() = gameResultFlushMutex.withLock {
+        val session = sessionManager.currentSession as? UserSession.Authenticated
+            ?: return@withLock
+
+        for (pending in pendingGameResults.all()) {
+            if (pending.owner != session.firebaseUid) continue
+
+            if (pending.owner in discardedGameOwners) {
+                pendingGameResults.remove(pending.id)
+                continue
+            }
+
+            try {
+                firestoreGames.saveGameResult(
+                    uid = pending.owner,
+                    gameResult = pending.result,
+                    createdAtOverride = Date(
+                        minOf(pending.result.createdAt, System.currentTimeMillis())
+                    ),
+                    gameIdOverride = pending.id
+                )
+                pendingGameResults.remove(pending.id)
+            } catch (exception: FirebaseFirestoreException) {
+                val rejected = exception.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                        exception.code == FirebaseFirestoreException.Code.INVALID_ARGUMENT
+                if (rejected) {
+                    // Retrying a refused write can never succeed and would
+                    // block every game queued behind it.
+                    Log.w(TAG, "Dropping rejected game result ${pending.id}", exception)
+                    pendingGameResults.remove(pending.id)
+                } else {
+                    Log.w(TAG, "Game result ${pending.id} will retry", exception)
+                    return@withLock
+                }
+            } catch (exception: Exception) {
+                Log.w(TAG, "Game result ${pending.id} will retry", exception)
+                return@withLock
+            }
         }
     }
 
@@ -1074,6 +1175,16 @@ class MinesweeperViewModel(
         _gameState.value = null
     }
 
+    /** Stops queued wallet results from re-creating an account that is being deleted. */
+    suspend fun discardPendingForAccount(uid: String) {
+        settlements.discardOwner(uid)
+
+        gameResultFlushMutex.withLock {
+            discardedGameOwners.add(uid)
+            pendingGameResults.removeOwner(uid)
+        }
+    }
+
     fun submitFeedback(data: FeedbackData, userId: String?) {
         if (_isSubmittingFeedback.value) return
 
@@ -1082,13 +1193,21 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
+                // Screenshots are shrunk and stored inside the feedback
+                // document itself (no Storage bucket / paid plan needed).
+                val screenshots = ScreenshotEncoder.encode(
+                    getApplication<Application>(),
+                    data.screenshots
+                )
+
                 feedbackRepository.submitFeedback(
                     FeedbackSubmission(
                         userId = userId,
                         userName = data.userName,
                         userEmail = data.userEmail,
                         description = data.description,
-                        screenshotCount = data.screenshots.size
+                        screenshotCount = screenshots.size,
+                        screenshots = screenshots
                     )
                 )
                 _feedbackSubmitted.value = true

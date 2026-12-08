@@ -5,6 +5,7 @@ import com.genoma.mines.game.domain.Difficulty
 import com.genoma.mines.game.domain.GameResultType
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 import java.util.Date
@@ -16,12 +17,15 @@ class FirestoreGameRepository(
     private fun userDoc(uid: String) = firestore.collection("users").document(uid)
 
     /**
-     * Creates this user's Firestore document the first time they ever
-     * sign in, and does nothing on every later sign-in.
+     * Makes sure this user's Firestore document is fully set up, atomically.
      *
-     * @return `true` if the document was just created — i.e. this
-     * account has never been used with the app before — `false` if it
-     * already existed.
+     * Runs as a transaction and only ever *adds missing fields* (merge), so
+     * it can never overwrite stats, coins or gems that already exist - for
+     * example when two devices sign in at once, or when an earlier write
+     * created a partial document.
+     *
+     * @return `true` if the account was just set up now (it has never been
+     * used with the app before), `false` if it was already set up.
      */
     suspend fun ensureUserDocument(
         uid: String,
@@ -29,45 +33,59 @@ class FirestoreGameRepository(
         email: String?,
         photoUrl: String?
     ): Boolean {
-        val doc = userDoc(uid).get().await()
+        val ref = userDoc(uid)
 
-        if (doc.exists()) {
-            return false
-        }
+        return firestore.runTransaction { transaction ->
+            val snapshot = transaction.get(ref)
 
-        val initial = hashMapOf(
-            "name" to name,
-            "email" to email,
-            "photoUrl" to photoUrl,
-            "totalGames" to 0,
-            "totalWins" to 0,
-            "totalLosses" to 0,
-            "totalScore" to 0,
-            "easyGames" to 0,
-            "easyWins" to 0,
-            "easyScore" to 0,
-            "mediumGames" to 0,
-            "mediumWins" to 0,
-            "mediumScore" to 0,
-            "hardGames" to 0,
-            "hardWins" to 0,
-            "hardScore" to 0,
-            "coins" to 0,
-            "diamonds" to 0,
-            "redeemTimestamps" to emptyList<Long>(),
-            "createdAt" to FieldValue.serverTimestamp()
-        )
+            // "Set up" means the document carries its creation marker or
+            // already has game stats. A bare document created by an earlier
+            // merge-write does not count, so it still gets its profile fields.
+            val alreadySetUp = snapshot.exists() &&
+                    (snapshot.contains("createdAt") || snapshot.contains("totalGames"))
+            if (alreadySetUp) {
+                return@runTransaction false
+            }
 
-        userDoc(uid).set(initial).await()
-        return true
+            val initial = hashMapOf<String, Any?>(
+                "name" to name,
+                "email" to email,
+                "photoUrl" to photoUrl,
+                "totalGames" to 0,
+                "totalWins" to 0,
+                "totalLosses" to 0,
+                "totalScore" to 0,
+                "easyGames" to 0,
+                "easyWins" to 0,
+                "easyScore" to 0,
+                "mediumGames" to 0,
+                "mediumWins" to 0,
+                "mediumScore" to 0,
+                "hardGames" to 0,
+                "hardWins" to 0,
+                "hardScore" to 0,
+                "coins" to 0,
+                "diamonds" to 0,
+                "redeemTimestamps" to emptyList<Long>(),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            // Never touch a field that already exists.
+            val missing = initial.filterKeys { key -> !snapshot.contains(key) }
+            transaction.set(ref, missing, SetOptions.merge())
+            true
+        }.await()
     }
 
     suspend fun saveGameResult(
         uid: String,
         gameResult: GameResult,
-        createdAtOverride: Any = FieldValue.serverTimestamp()
+        createdAtOverride: Any = FieldValue.serverTimestamp(),
+        // Pass a stable id for replayed games (guest migration) so a retry
+        // can detect "already uploaded" and never double-count.
+        gameIdOverride: String? = null
     ) {
-        val gameId = firestore.collection("users")
+        val gameId = gameIdOverride ?: firestore.collection("users")
             .document(uid)
             .collection("games")
             .document()
@@ -84,6 +102,11 @@ class FirestoreGameRepository(
             // require all reads before any writes.
             val snapshot = transaction.get(userDocRef)
 
+            if (gameIdOverride != null && transaction.get(gameDocRef).exists()) {
+                // This replayed game was already uploaded by an earlier attempt.
+                return@runTransaction Unit
+            }
+
             val currentTotalScore = snapshot.getLong("totalScore") ?: 0L
             val currentDifficultyScore = snapshot.getLong(scoreField) ?: 0L
 
@@ -99,7 +122,7 @@ class FirestoreGameRepository(
                 "difficulty" to gameResult.difficulty.name,
                 "score" to gameResult.score,
                 "result" to gameResult.result.name,
-                "duration" to gameResult.durationSeconds,
+                "duration" to gameResult.durationSeconds.coerceIn(0L, 86_400L),
                 "createdAt" to createdAtOverride
             )
             transaction.set(gameDocRef, historyDoc)
@@ -118,12 +141,19 @@ class FirestoreGameRepository(
                 updates["totalLosses"] = FieldValue.increment(1)
             }
 
-            transaction.set(userDocRef, updates, com.google.firebase.firestore.SetOptions.merge())
+            transaction.set(userDocRef, updates, SetOptions.merge())
+            Unit
         }.await()
     }
 
     suspend fun getStatistics(uid: String): UserStats {
-        val snapshot = userDoc(uid).get(Source.SERVER).await()
+        // Prefer fresh data, but fall back to the on-device copy when offline
+        // so the profile and statistics screens still open.
+        val snapshot = try {
+            userDoc(uid).get(Source.SERVER).await()
+        } catch (exception: Exception) {
+            userDoc(uid).get(Source.CACHE).await()
+        }
         return snapshot.toObject(UserStats::class.java) ?: UserStats()
     }
 
@@ -139,32 +169,42 @@ class FirestoreGameRepository(
     }
 
     /**
-     * Permanently deletes everything stored for this user: every document
-     * in their `games` subcollection, then the user document itself
-     * (stats, profile fields, etc).
+     * Permanently deletes everything stored for this user: their `games` and
+     * `walletTransactions` subcollections, every feedback message they sent
+     * (it contains their name and email), and finally the user document.
      *
-     * The Firestore mobile SDKs have no recursive delete, so the
-     * subcollection is fetched and removed in batches first — a single
-     * batch is capped at 500 writes, so large histories are chunked
-     * rather than risking an oversized commit.
+     * The Firestore mobile SDKs have no recursive delete, so each collection
+     * is fetched and removed in batches - a single batch is capped at 500
+     * writes, so large histories are chunked.
      */
     suspend fun deleteAllUserData(uid: String) {
-        // Game history and the wallet ledger (feature:wallet's
-        // WalletTransactionDocs.COLLECTION) both live under the user.
-        for (subcollection in listOf("games", "walletTransactions")) {
-            val snapshot = userDoc(uid)
-                .collection(subcollection)
-                .get()
-                .await()
+        val collections = listOf(
+            userDoc(uid).collection("games"),
+            userDoc(uid).collection("walletTransactions")
+        )
 
-            snapshot.documents.chunked(400).forEach { chunk ->
-                val batch = firestore.batch()
-                chunk.forEach { doc -> batch.delete(doc.reference) }
-                batch.commit().await()
-            }
+        for (collection in collections) {
+            deleteInBatches(collection.get(Source.SERVER).await().documents)
         }
 
+        // Feedback is a top-level collection keyed by the sender's uid.
+        val feedback = firestore.collection("feedback")
+            .whereEqualTo("userId", uid)
+            .get(Source.SERVER)
+            .await()
+        deleteInBatches(feedback.documents)
+
         userDoc(uid).delete().await()
+    }
+
+    private suspend fun deleteInBatches(
+        documents: List<com.google.firebase.firestore.DocumentSnapshot>
+    ) {
+        documents.chunked(400).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { doc -> batch.delete(doc.reference) }
+            batch.commit().await()
+        }
     }
 
     /**
@@ -179,11 +219,14 @@ class FirestoreGameRepository(
      * a fresh server timestamp, so game history still shows when it was
      * actually played.
      *
-     * Only call this right after [ensureUserDocument] reports the
-     * account as brand new — merging guest progress into an account that
-     * already has its own history isn't handled here.
+     * Safe to retry: each game has a stable id, so games that already
+     * uploaded are skipped. Only run it for a brand-new account - merging
+     * guest progress into an account that already has its own history
+     * isn't handled here.
      */
     suspend fun migrateGuestGames(uid: String, guestGames: List<GuestGame>) {
+        val now = System.currentTimeMillis()
+
         guestGames.sortedBy { it.createdAt }.forEach { game ->
             saveGameResult(
                 uid = uid,
@@ -194,7 +237,11 @@ class FirestoreGameRepository(
                     durationSeconds = game.duration,
                     createdAt = game.createdAt
                 ),
-                createdAtOverride = Date(game.createdAt)
+                // A device clock set ahead must not produce a future timestamp.
+                createdAtOverride = Date(minOf(game.createdAt, now)),
+                // Stable id: re-running this migration after a partial
+                // failure skips games that already made it up.
+                gameIdOverride = "guest-${game.id}-${game.createdAt}"
             )
         }
     }

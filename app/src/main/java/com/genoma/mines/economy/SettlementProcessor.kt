@@ -38,6 +38,19 @@ class SettlementProcessor(
 
     private val mutex = Mutex()
 
+    /** Accounts being deleted: nothing may be written for them any more. */
+    private val discardedOwners = mutableSetOf<String>()
+
+    /**
+     * Called while deleting an account. Drops everything queued for it and
+     * refuses further results for it, so a retry can't re-create the user
+     * document that deletion just removed.
+     */
+    suspend fun discardOwner(owner: String) = mutex.withLock {
+        discardedOwners.add(owner)
+        queue.removeOwner(owner)
+    }
+
     /** Owner id for a settlement earned right now. */
     fun currentOwner(): String =
         when (val session = sessionManager.currentSession) {
@@ -86,6 +99,10 @@ class SettlementProcessor(
                 false
             }
             return if (wallet || life) SettlementResult.Applied else SettlementResult.AlreadyApplied
+        }
+
+        if (settlement.owner in discardedOwners) {
+            return SettlementResult.AlreadyApplied
         }
 
         val session = sessionManager.currentSession

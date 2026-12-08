@@ -8,7 +8,9 @@ data class FeedbackSubmission(
     val userName: String,
     val userEmail: String,
     val description: String,
-    val screenshotCount: Int
+    val screenshotCount: Int,
+    /** Shrunk JPEGs, Base64-encoded (see [ScreenshotEncoder]). */
+    val screenshots: List<String> = emptyList()
 )
 
 class FirestoreFeedbackRepository(
@@ -21,6 +23,7 @@ class FirestoreFeedbackRepository(
             "userEmail" to feedback.userEmail,
             "description" to feedback.description,
             "screenshotCount" to feedback.screenshotCount,
+            "screenshots" to feedback.screenshots,
             "createdAt" to FieldValue.serverTimestamp()
         )
 

@@ -31,6 +31,9 @@ class MinesApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // Before any Firebase request, so every call carries an App Check token.
+        AppCheckInstaller.install()
+
         remoteConfigManager = RemoteConfigManager()
         remoteConfigManager.initialize()
 
@@ -57,7 +60,7 @@ class MinesApplication : Application() {
                 MobileAds.initialize(
                     this@MinesApplication,
                     InitializationConfig.Builder(
-                        RewardedAdsManager.TEST_APP_ID
+                        BuildConfig.ADMOB_APP_ID
                     ).build()
                 ) {
                     rewardedAdsManager.onSdkInitialized()

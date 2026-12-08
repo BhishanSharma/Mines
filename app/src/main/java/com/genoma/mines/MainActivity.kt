@@ -261,6 +261,83 @@ fun MinesweeperApp(
         initial = null
     )
 
+    /**
+     * Uploads guest progress (games, wallet, store items) into [uid]'s new
+     * account. Every step is idempotent and the account stays marked as
+     * "pending" until all steps succeed, so a failed upload is retried the
+     * next time the app opens signed in - instead of being forgotten.
+     */
+    suspend fun migrateGuestData(uid: String): Boolean {
+        if (sessionStore.migrationPendingUid() != uid) return true
+
+        var allDone = true
+
+        val localGuestGames = guestGameRepository.getHistory()
+        if (localGuestGames.isNotEmpty()) {
+            try {
+                firestoreRepository.migrateGuestGames(
+                    uid = uid,
+                    guestGames = localGuestGames
+                )
+                guestGameRepository.clearHistory()
+            } catch (_: Exception) {
+                allDone = false
+            }
+        }
+
+        // The migration id makes the wallet step safe to repeat: if clearing
+        // fails, a retry can't credit the same guest Coins twice.
+        val guestCoins = guestWalletStore.coins.first()
+        val guestDiamonds = guestWalletStore.diamonds.first()
+        val guestConversionsToday = guestWalletStore.conversionsUsedToday()
+        if (guestCoins > 0 || guestDiamonds > 0 || guestConversionsToday > 0) {
+            try {
+                firestoreWalletRepository.migrateGuestWallet(
+                    uid = uid,
+                    migrationId = guestWalletStore.migrationId(),
+                    coins = guestCoins,
+                    diamonds = guestDiamonds,
+                    conversionsUsedToday = guestConversionsToday
+                )
+                guestWalletStore.clear()
+            } catch (_: Exception) {
+                allDone = false
+            }
+        }
+
+        val guestOwnedItemIds = guestStoreDataStore.ownedItemIds.first()
+        if (guestOwnedItemIds.isNotEmpty()) {
+            try {
+                firestoreStoreRepository.migrateGuestStoreItems(
+                    uid = uid,
+                    ownedItemIds = guestOwnedItemIds,
+                    equippedBoardThemeId = guestStoreDataStore.equippedBoardThemeId.first(),
+                    equippedCellSkinId = guestStoreDataStore.equippedCellSkinId.first(),
+                    equippedAvatarId = guestStoreDataStore.equippedAvatarId.first()
+                )
+                guestStoreDataStore.clear()
+            } catch (_: Exception) {
+                allDone = false
+            }
+        }
+
+        if (allDone) sessionStore.clearMigrationPending()
+        return allDone
+    }
+
+    // Runs after sign-in and again on every launch while an upload is still
+    // pending, so a failed sync is retried rather than silently lost.
+    LaunchedEffect(userProfile?.id) {
+        val uid = userProfile?.id ?: return@LaunchedEffect
+        if (!migrateGuestData(uid)) {
+            Toast.makeText(
+                context,
+                "Couldn't sync your guest progress yet. We'll retry next time you open the app.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     val webClientId = androidx.compose.ui.res.stringResource(
         R.string.google_web_client_id
     )
@@ -642,97 +719,42 @@ fun MinesweeperApp(
 
                                     is GoogleSignInResult.Success -> {
 
-                                        sessionStore.save(result.profile)
+                                        try {
+                                            // Set the account up first. Only once that
+                                            // worked is the person treated as signed in,
+                                            // so an offline or denied request can't leave
+                                            // a half-signed-in session (or crash the app).
+                                            val isFirstTimeAccount =
+                                                firestoreRepository.ensureUserDocument(
+                                                    uid = result.profile.id,
+                                                    name = result.profile.displayName,
+                                                    email = result.profile.email,
+                                                    photoUrl = result.profile.photoUrl
+                                                )
 
-                                        val isFirstTimeAccount =
-                                            firestoreRepository.ensureUserDocument(
-                                                uid = result.profile.id,
-                                                name = result.profile.displayName,
-                                                email = result.profile.email,
-                                                photoUrl = result.profile.photoUrl
-                                            )
-
-                                        if (isFirstTimeAccount) {
-
-                                            val localGuestGames =
-                                                guestGameRepository.getHistory()
-
-                                            if (localGuestGames.isNotEmpty()) {
-                                                try {
-                                                    firestoreRepository.migrateGuestGames(
-                                                        uid = result.profile.id,
-                                                        guestGames = localGuestGames
-                                                    )
-                                                    guestGameRepository.clearHistory()
-                                                } catch (_: Exception) {
-                                                    // Local data is left in place so
-                                                    // nothing is lost — it'll be
-                                                    // retried on the next sign-in
-                                                    // attempt for this account.
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Signed in, but couldn't sync " +
-                                                                "your guest progress",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }
+                                            // Guest progress is uploaded by the effect above
+                                            // as soon as the profile is saved, and retried
+                                            // on later launches if anything fails.
+                                            if (isFirstTimeAccount) {
+                                                sessionStore.markMigrationPending(
+                                                    result.profile.id
+                                                )
                                             }
 
-                                            // Fold any coins/diamonds earned as a guest into the new account too,
-                                            // so the wallet doesn't get left behind on this device at sign-in.
-                                            val guestCoins = guestWalletStore.coins.first()
-                                            val guestDiamonds = guestWalletStore.diamonds.first()
-                                            val guestConversionsToday =
-                                                guestWalletStore.conversionsUsedToday()
+                                            sessionStore.save(result.profile)
+                                            screen = Screen.Home
 
-                                            if (guestCoins > 0 || guestDiamonds > 0 ||
-                                                guestConversionsToday > 0
-                                            ) {
-                                                try {
-                                                    // The migration id makes this idempotent: if
-                                                    // clearing below fails, the next sign-in can't
-                                                    // credit the same guest Coins twice.
-                                                    firestoreWalletRepository.migrateGuestWallet(
-                                                        uid = result.profile.id,
-                                                        migrationId = guestWalletStore.migrationId(),
-                                                        coins = guestCoins,
-                                                        diamonds = guestDiamonds,
-                                                        conversionsUsedToday = guestConversionsToday
-                                                    )
-                                                    guestWalletStore.clear()
-                                                } catch (_: Exception) {
-                                                    // Left in place locally — retried on the next sign-in attempt.
-                                                }
-                                            }
+                                        } catch (e: Exception) {
+                                            runCatching { authManager.signOut() }
+                                            sessionStore.clear()
 
-                                            // Fold any owned store items/equipped selections
-                                            // earned as a guest into the new account too.
-                                            val guestOwnedItemIds =
-                                                guestStoreDataStore.ownedItemIds.first()
-                                            val guestEquippedBoardThemeId =
-                                                guestStoreDataStore.equippedBoardThemeId.first()
-                                            val guestEquippedCellSkinId =
-                                                guestStoreDataStore.equippedCellSkinId.first()
-                                            val guestEquippedAvatarId =
-                                                guestStoreDataStore.equippedAvatarId.first()
-
-                                            if (guestOwnedItemIds.isNotEmpty()) {
-                                                try {
-                                                    firestoreStoreRepository.migrateGuestStoreItems(
-                                                        uid = result.profile.id,
-                                                        ownedItemIds = guestOwnedItemIds,
-                                                        equippedBoardThemeId = guestEquippedBoardThemeId,
-                                                        equippedCellSkinId = guestEquippedCellSkinId,
-                                                        equippedAvatarId = guestEquippedAvatarId
-                                                    )
-                                                    guestStoreDataStore.clear()
-                                                } catch (_: Exception) {
-                                                    // Left in place locally — retried on the next sign-in attempt.
-                                                }
-                                            }
+                                            Toast.makeText(
+                                                context,
+                                                "Couldn't finish signing in. " +
+                                                        "Check your connection and try again.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         }
-
-                                        screen = Screen.Home
                                     }
 
                                     is GoogleSignInResult.Failure -> {
@@ -878,24 +900,28 @@ fun MinesweeperApp(
                                 }
 
                                 try {
-                                    // Online data first — deleting it
-                                    // requires the still-valid auth
-                                    // credentials that get invalidated
-                                    // once the account itself is deleted.
-                                    firestoreRepository.deleteAllUserData(uid)
-
+                                    // Order matters (see deleteAccount): confirm it is
+                                    // really this account, then wipe its data while the
+                                    // credentials are still valid, then delete the login.
                                     when (
                                         val result = authManager.deleteAccount(
                                             webClientId = webClientId,
-                                            activity = activity
+                                            activity = activity,
+                                            deleteData = { accountId ->
+                                                // Stop queued rewards from re-creating
+                                                // the document we are about to delete.
+                                                viewModel.discardPendingForAccount(accountId)
+                                                firestoreRepository.deleteAllUserData(accountId)
+                                            }
                                         )
                                     ) {
                                         is AccountDeletionResult.Success -> {
 
-                                            // Local data — any leftover
-                                            // on-device game history plus
-                                            // the cached profile.
+                                            // Local data - any leftover on-device game
+                                            // history, the cached profile and any
+                                            // unfinished guest-progress upload.
                                             guestGameRepository.clearHistory()
+                                            sessionStore.clearMigrationPending()
                                             sessionStore.clear()
 
                                             userStatistics = UserStatistics.EMPTY

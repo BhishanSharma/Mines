@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.genoma.mines.auth.domain.UserProfile
 
@@ -16,6 +17,10 @@ class UserSessionStore(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val USER_EMAIL = stringPreferencesKey("user_email")
         val USER_PHOTO = stringPreferencesKey("user_photo")
+
+        // Which account still has guest progress waiting to be uploaded.
+        // Deliberately survives clear() so a sign-out can't lose it.
+        val MIGRATION_PENDING_UID = stringPreferencesKey("migration_pending_uid")
     }
 
     val userProfile: Flow<UserProfile?> = context.userSessionDataStore.data.map { prefs ->
@@ -37,7 +42,25 @@ class UserSessionStore(private val context: Context) {
         }
     }
 
+    /** Remembers that [uid]'s guest progress must still be uploaded. */
+    suspend fun markMigrationPending(uid: String) {
+        context.userSessionDataStore.edit { it[MIGRATION_PENDING_UID] = uid }
+    }
+
+    /** The account whose guest progress is still waiting to upload, if any. */
+    suspend fun migrationPendingUid(): String? =
+        context.userSessionDataStore.data.first()[MIGRATION_PENDING_UID]
+
+    suspend fun clearMigrationPending() {
+        context.userSessionDataStore.edit { it.remove(MIGRATION_PENDING_UID) }
+    }
+
+    /** Signs the profile out. An unfinished guest-data upload is kept. */
     suspend fun clear() {
-        context.userSessionDataStore.edit { it.clear() }
+        context.userSessionDataStore.edit { prefs ->
+            val pendingMigration = prefs[MIGRATION_PENDING_UID]
+            prefs.clear()
+            if (pendingMigration != null) prefs[MIGRATION_PENDING_UID] = pendingMigration
+        }
     }
 }

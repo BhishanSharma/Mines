@@ -1,5 +1,6 @@
 package com.genoma.mines.ads
 
+import com.genoma.mines.BuildConfig
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -26,8 +27,8 @@ class RewardedAdsManager {
 
     companion object {
         /**
-         * Google's sample AdMob application ID.
-         * Replace with the real application ID before production release.
+         * Google's sample AdMob application ID. Builds pick their real IDs
+         * from BuildConfig (see app/build.gradle.kts); debug always uses tests.
          */
         const val TEST_APP_ID =
             "ca-app-pub-3940256099942544~3347511713"
@@ -111,7 +112,7 @@ class RewardedAdsManager {
 
         try {
             val request = AdRequest.Builder(
-                TEST_REWARDED_AD_UNIT_ID
+                BuildConfig.ADMOB_REWARDED_AD_UNIT_ID
             ).build()
 
             RewardedAd.load(

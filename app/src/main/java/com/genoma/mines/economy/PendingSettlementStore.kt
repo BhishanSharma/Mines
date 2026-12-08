@@ -42,6 +42,14 @@ class PendingSettlementStore(private val context: Context) {
         }
     }
 
+    /** Drops everything queued for [owner] (used when that account is deleted). */
+    suspend fun removeOwner(owner: String) {
+        context.pendingSettlementDataStore.edit { prefs ->
+            val current = EconomyCodec.decodeSettlements(prefs[PENDING])
+            prefs[PENDING] = EconomyCodec.encodeSettlements(current.filterNot { it.owner == owner })
+        }
+    }
+
     suspend fun remove(id: String) {
         context.pendingSettlementDataStore.edit { prefs ->
             val current = EconomyCodec.decodeSettlements(prefs[PENDING])
