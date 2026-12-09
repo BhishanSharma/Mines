@@ -1,7 +1,7 @@
 # Mines — Firebase Remote Config reference
 
-Remote Config is the admin control panel for the next-version economy, ads and
-promotions. Every parameter below is read by `RemoteConfigManager` and validated
+Remote Config is the client control panel for the economy, ads and
+promotions. Every parameter in the current reference is read by `RemoteConfigManager` and validated
 by `RemoteConfigParser` (`core/remoteconfig`). This document lists names, types,
 defaults, allowed ranges and when each change takes effect.
 
@@ -19,12 +19,12 @@ defaults, allowed ranges and when each change takes effect.
   affects gameplay.
 - **Not a security boundary.** Remote Config values live on the device and a
   modified app can ignore them. Use them to tune and switch shipped features, not
-  to protect balances. (No trusted backend is in use, by decision.)
+  to protect balances. The current app has no server-side campaign claim flow.
 - **Play policy.** Only switch features that are already in the released build.
   Never use a flag to hide unfinished or unreviewed functionality from Google Play
   review.
 
-## Parameters
+## Current parameters
 
 ### Maintenance and messaging
 
@@ -52,7 +52,7 @@ never alters the payout of a game in progress.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `conversion_limit_daily` | Number | `3` | 0–20 | Next conversion | Successful conversions per IST day, shared by both directions. `0` disables conversions. Failed attempts never count. |
+| `conversion_limit_daily` | Number | `3` | 0–1,000,000 in the app; 0–20 for signed-in writes under the checked-in rules | Next conversion | Successful conversions per IST day, shared by both directions. `0` disables conversions. Failed attempts never count. |
 
 The rate is fixed in code at 500 Coins = 1 Gem.
 
@@ -67,7 +67,7 @@ The rate is fixed in code at 500 Coins = 1 Gem.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `life_recovery_ad_enabled` | Boolean | `false` | — | Immediate | Shows "Watch ad · Recover 1 Life" in the Hearts dialog while below 5 hearts. Grants exactly 1 Life, never above the maximum. Gem refill and hourly regeneration are unchanged. |
+| `life_recovery_ad_enabled` | Boolean | `false` | — | Immediate | Shows "Watch ad · Recover 1 Life" in the Hearts dialog while below 5 hearts and in the empty-lives prompt when eligible. Grants exactly 1 Life, never above the maximum. Gem refill and hourly regeneration are unchanged. |
 
 ### Luck Spin (Stage 3B/3F)
 
@@ -126,13 +126,108 @@ moving the clock to a new day resets the local counts.
 | `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `cellskin_frost`, `avatar_robo`. |
 | `new_theme_enabled` | Boolean | `false` | — | Immediate | Shows catalog items listed in `StoreCatalog.newThemeItemIds` (empty in this release, so it currently has no effect). Owners always keep seeing what they own. |
 
+## Product controls to add
+
+The controls in this section are proposals. The client needs code that reads and
+applies each control before it can be operated from Firebase. Use one versioned
+payload for each campaign so its time window, copy, and destination change
+together. Keep persistent player benefits in an account record.
+
+| App area | Remote Config control to add | Where it takes effect |
+|---|---|---|
+| Home, startup, announcements | `active_event` with an event ID, UTC start and end, title, message, and a destination selected from supported routes. Add a separate dismissible announcement for non-event notices. | Home evaluates the window on launch and foreground. A cached banner disappears when its window ends. Missing or invalid config shows the normal Home screen. |
+| Gameplay and How to Play | Add a versioned event ruleset for shipped game modes, difficulty availability, and temporary public reward multipliers. | Capture the ruleset and event ID when the board starts. Show matching rules in How to Play. Keep event scores separate if rules differ from standard play. |
+| Wallet and lives | Add visibility switches and explanatory copy for welcome rewards, daily gifts, and free-life events. Consider time-limited fee or refill promotions after the signed-in economy can validate them. | Show offers on Home or in Hearts. The backend supplies actual rewards, effective prices, and expiry. Preserve the existing five-heart limit until the life model and Firestore rules support changes. |
+| Store and cosmetics | Add curated featured item IDs, a campaign label, and visibility for shipped cosmetics. | Store uses IDs from its catalog and preserves access for existing owners. Free cosmetics, account discounts, prices, and ownership are validated by the backend. |
+| Rewarded ads | Add placement copy or a placement visibility switch as needed. Continue to use the existing ad and cap keys for public tuning. | Post-win offers use the game's captured terms. Life and Luck placement visibility can change while the app is open. Use AdMob and build configuration for ad IDs, and preserve SDK consent and earned-reward checks. |
+| Achievements, celebrations, profile | Add an event badge display switch and seasonal celebration copy or artwork selection. | Use shipped assets. Persist earned event badges and milestones as account data so they remain visible after event expiry. |
+| Tournament | Add a promotion switch and route for an implemented tournament. | The current tournament screen is a placeholder. A backend owns schedule, entry, standings, and prize eligibility before the event can accept players. |
+| More Games and feedback | Add a curated list of shipped links and a campaign feedback entry when needed. | Validate allowed destinations and use the existing feedback screen. Keep sender identity and submission permissions in Firebase Auth and Firestore rules. |
+| Settings and rating prompt | Add a rating prompt kill switch and a bounded reminder interval if release operators need to tune frequency. | Apply to future prompts. Honor a player's existing dismissal and reminder state. Keep accessibility, sound, haptics, and theme preferences player-controlled. |
+| Account and offline guest mode | Add copy for online-only features or an account-service maintenance notice. | Startup still follows Android connectivity and Firebase Auth. Cached offers can be shown as informational. An offline guest cannot claim an account reward or queue a claim as a guest wallet write. |
+
+Keep standard board dimensions, mine placement, scoring, authentication, account
+deletion, sync behavior, and Firestore permissions in code or server policy. Give
+event rules their own version if they need to vary. A Remote Config switch can
+pause new activity while an active game or an in-flight transaction finishes
+under its captured terms.
+
+## Targeting events and granting benefits
+
+### Public events and audience offers
+
+Use Firebase conditions for app version, country, rollout percentage, or a
+non-sensitive Analytics audience such as returning players. Use these conditions
+to show different event cards or messaging. Analytics audiences can lag, and
+client Remote Config values are readable by the receiving app instance. Keep
+email addresses, UID lists, private support notes, and individual grant details
+out of the client template. [Firebase client conditions](https://firebase.google.com/docs/remote-config/parameters/client)
+
+The event payload should include a stable ID, supported client version, and a UTC
+start and end. Keep the event disabled by default. Recheck expiry on foreground
+and before acting on a displayed offer. The server uses its own clock when a
+claim is submitted. Publishing may reach connected devices quickly through the
+listener, while offline devices can retain older activated values.
+
+### Free rewards and individual benefits
+
+For a one-time gift to everybody, an audience offer, or a support grant to one
+player, publish the presentation in Remote Config and keep the reward definition
+and eligibility in server-managed Firestore data. For example, use a campaign
+record with reward terms, an expiry, a status, and an eligibility rule, plus
+private entitlement records keyed by Firebase UID for individual grants.
+
+1. The signed-in app submits a campaign ID to a callable claiming function. The
+   function uses the UID from Firebase Auth, checks App Check, and reads the
+   reward terms, window, and eligibility from the server.
+2. In one Firestore transaction, update the wallet or owned items, add the wallet
+   ledger entry as appropriate, and record a claim keyed by campaign ID and UID.
+   Retries and simultaneous claims from two devices return the same result.
+3. Show success after the server confirms the claim. If the player reconnects or
+   switches accounts, reload offers for the active UID. Preserve previously
+   credited rewards when a campaign ends, and keep an audit record of grants.
+4. Give event operators control over publishing and pausing campaigns. Restrict
+   individual grants and wallet adjustments to authorized support operators.
+   Review the current client-write rules before treating balances as
+   server-authoritative, including how older app versions write to wallets.
+
+[Firebase callable functions](https://firebase.google.com/docs/functions/callable) · [App Check enforcement](https://firebase.google.com/docs/app-check/cloud-functions) · [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+
+Examples that fit this model
+
+- **Weekend bonus:** Home shows the event window and CTA. A server-managed
+  campaign grants a fixed Coin gift once per eligible UID.
+- **New-player welcome gift:** Home shows the claim button. The server checks
+  account creation or another server-recorded eligibility milestone and records
+  the one-time claim. Guests see a sign-in CTA.
+- **Support compensation or early access:** An operator assigns an expiring or
+  permanent entitlement to one UID, and the account reads only its own benefit.
+
+## Gaps to address before reward events
+
+| Finding in the repository | Operational implication |
+|---|---|
+| Both wallet types can start at zero Coins while `minimum_start_coins` defaults to 20. | Verify a fresh account and a fresh guest can start playing before launching a welcome or gameplay event. Choose a zero-cost starting route or a trusted starter grant. |
+| `conversion_limit_daily` accepts up to 1,000,000 in the app. The checked-in Firestore rules cap the stored count at 20. | Publish at most 20 until the parser, tests, and server-side rules agree. Signed-in writes above the rules limit would fail even when the app accepts them. |
+| Luck Spin accepts up to 100,000 Coins or 1,000 Gems per slot. The checked-in Firestore rules limit credits to 20,000 Coins or 100 Gems per write. | Keep signed-in Luck Spin payouts within those limits and test settlement together with the ledger write. |
+| `new_theme_enabled` has an empty set of gated items. | Ship the item and wire its catalog ID before attempting a theme launch using that flag. |
+| Guest and signed-in games use separate data paths. Existing game settlements and history can queue and retry independently. | Keep a campaign claim out of both guest flows. Validate duplicate claims, reconnect, account switching, and rollback before releasing wallet campaigns. |
+| The event banner is currently text-only and has no campaign ID or expiry. | Use it for an announcement now. Implement an event window and a supported destination before relying on it for a timed CTA. |
+
 ## Recommended production rollout
 
-1. Publish the defaults first (or publish nothing; the in-app defaults apply).
-2. Turn on `rewarded_ad_bonus_enabled` with test ads in a test build and verify.
-3. Turn on `life_recovery_ad_enabled`.
-4. Publish a reviewed `luck_ad_prizes` table, then turn on both Luck flags.
-5. Use Remote Config conditions (app version, percentage) for gradual rollouts.
+1. **Public announcements first.** Use the current Home banner and existing
+   promotion switches on a supported build. Publish to a test condition, verify
+   online and cached behavior, then expand. Keep the prior template version handy.
+2. **Timed events next.** Ship the event payload and test start and end, no fetch,
+   malformed values, and older builds. Verify updates during a game leave its
+   captured terms intact.
+3. **Free rewards and account benefits.** Ship the claims backend, account inbox
+   or claim UI, and rules together. Test duplicate and concurrent claims,
+   offline/reconnect, expiry, exhausted eligibility, and account switches.
+4. **Ads and economy changes.** Verify rewarded flows with test ads before
+   release. Keep a reviewed prize table, caps, and a rollback value. When rolling
+   back, pause new claims or offers while preserving completed grants.
 
 ## Owners
 
