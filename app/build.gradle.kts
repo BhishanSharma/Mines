@@ -75,9 +75,13 @@ android {
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 "\"${releaseRewardedAdUnitId ?: testRewardedAdUnitId}\""
             )
-            optimization {
-                enable = true
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
