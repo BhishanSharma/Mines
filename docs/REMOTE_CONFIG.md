@@ -60,7 +60,7 @@ The rate is fixed in code at 500 Coins = 1 Gem.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `rewarded_ad_bonus_enabled` | Boolean | `false` | — | Next game | Offers "Watch ad · +N Coins" after a win. |
+| `rewarded_ad_bonus_enabled` | Boolean | `true` | — | Next game | Offers "Watch ad · +N Coins" after a win. |
 | `rewarded_ad_bonus` | Number | `50` | 0–1000 | Next game | Bonus Coins. **Capped at the base win reward** for that difficulty (the ad can at most double a win), so with defaults a win plus the ad pays 50 + 50 Coins (+80 net of the entry fee). |
 
 ### Life recovery ad (Stage 3D)

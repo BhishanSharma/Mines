@@ -38,7 +38,7 @@ class RewardedAdsManager {
          * Never use a production ad unit while developing or testing.
          */
         const val TEST_REWARDED_AD_UNIT_ID =
-            "/21775744923/example/rewarded"
+            "ca-app-pub-3940256099942544/5224354917"
 
         private const val RETRY_BASE_DELAY_MILLIS = 5_000L
         private const val RETRY_MAX_DELAY_MILLIS = 5 * 60_000L

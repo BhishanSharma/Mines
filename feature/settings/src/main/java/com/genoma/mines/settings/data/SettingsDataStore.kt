@@ -2,6 +2,7 @@ package com.genoma.mines.settings.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,6 +17,8 @@ class SettingsDataStore(
 ) {
 
     private companion object {
+        const val RATING_PROMPT_DISABLED = -1
+        const val GAMES_BEFORE_RATING_REMINDER = 3
         val SOUND_ENABLED =
             booleanPreferencesKey("sound_enabled")
 
@@ -51,6 +54,33 @@ class SettingsDataStore(
         context.settingsDataStore.data.map { preferences ->
             preferences[SELECTED_AVATAR]
         }
+
+    fun ratingPromptDue(owner: String): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[ratingPromptKey(owner)] == 0 }
+
+    suspend fun recordGameForRating(owner: String, hasPreviousGames: Boolean) {
+        val key = ratingPromptKey(owner)
+        context.settingsDataStore.edit { preferences ->
+            val gamesUntilPrompt = preferences[key]
+            when {
+                gamesUntilPrompt == null -> {
+                    preferences[key] = if (hasPreviousGames) RATING_PROMPT_DISABLED else 0
+                }
+                gamesUntilPrompt > 0 -> preferences[key] = gamesUntilPrompt - 1
+            }
+        }
+    }
+
+    suspend fun respondToRatingPrompt(owner: String, remindLater: Boolean) {
+        val key = ratingPromptKey(owner)
+        context.settingsDataStore.edit { preferences ->
+            if (preferences[key] == 0) {
+                preferences[key] = if (remindLater) GAMES_BEFORE_RATING_REMINDER else RATING_PROMPT_DISABLED
+            }
+        }
+    }
+
+    private fun ratingPromptKey(owner: String) = intPreferencesKey("rating_prompt_$owner")
 
     suspend fun setSoundEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->

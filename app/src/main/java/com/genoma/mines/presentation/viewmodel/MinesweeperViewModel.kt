@@ -89,6 +89,7 @@ import com.genoma.mines.wallet.data.WalletRepository
 import com.genoma.mines.wallet.data.WalletRepositoryImpl
 import com.genoma.mines.wallet.data.remote.FirestoreWalletRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +104,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -139,6 +141,19 @@ class MinesweeperViewModel(
         if (isOnline) sessionManager.enableAccountAccess()
         _startupOnline.value = isOnline
     }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val ratingPromptOwner: StateFlow<String?> = sessionManager.sessionFlow.flatMapLatest { session ->
+        val owner = when (session) {
+            is UserSession.Authenticated -> session.firebaseUid
+            UserSession.Guest -> PendingSettlement.GUEST_OWNER
+        }
+        settings.ratingPromptDue(owner).map { due -> owner.takeIf { due } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun respondToRatingPrompt(owner: String, remindLater: Boolean) {
+        viewModelScope.launch { settings.respondToRatingPrompt(owner, remindLater) }
+    }
+
     private val scoreCalculator = ScoreCalculator()
 
     private val guestStore = StoreDataStore(application)
@@ -959,7 +974,7 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
-                recordResultAndCelebrate(state, result, score, gameResult, resultId)
+                recordResultAndCelebrate(state, result, score, gameResult, resultId, settlement.owner)
             } catch (exception: Exception) {
                 Log.w(TAG, "Couldn't record game history", exception)
             }
@@ -971,10 +986,11 @@ class MinesweeperViewModel(
         result: GameResultType,
         score: Int,
         gameResult: GameResult,
-        resultId: String
+        resultId: String,
+        owner: String
     ) {
         try {
-            recordCelebrations(state, result, score, gameResult)
+            recordCelebrations(state, result, score, gameResult, owner)
         } finally {
             // The result must be stored even if reading the history or the
             // celebration logic failed (for example while offline), and even
@@ -987,7 +1003,8 @@ class MinesweeperViewModel(
         state: GameState,
         result: GameResultType,
         score: Int,
-        gameResult: GameResult
+        gameResult: GameResult,
+        owner: String
     ) {
         run {
             val historyBeforeThisGame = gameRepository.getGameHistory()
@@ -1082,6 +1099,7 @@ class MinesweeperViewModel(
                 _celebrationEvents.value =
                     _celebrationEvents.value + newCelebrations
             }
+            settings.recordGameForRating(owner, hasPreviousGames = historyBeforeThisGame.isNotEmpty())
         }
     }
 

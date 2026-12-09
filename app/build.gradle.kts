@@ -23,7 +23,7 @@ fun adProperty(name: String): String? =
         ?.takeIf { it.isNotEmpty() }
 
 val testAdMobAppId = "ca-app-pub-3940256099942544~3347511713"
-val testRewardedAdUnitId = "/21775744923/example/rewarded"
+val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
 
 val releaseAdMobAppId = adProperty("ADMOB_APP_ID")
 val releaseRewardedAdUnitId = adProperty("ADMOB_REWARDED_AD_UNIT_ID")

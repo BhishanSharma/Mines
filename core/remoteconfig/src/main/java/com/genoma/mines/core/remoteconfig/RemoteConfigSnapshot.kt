@@ -26,7 +26,7 @@ data class RemoteConfigSnapshot(
 
     // Normal rewarded-ad bonus offered after a game win.
     val rewardedAdBonus: Int = 50,
-    val rewardedAdBonusEnabled: Boolean = false,
+    val rewardedAdBonusEnabled: Boolean = true,
 
     val luckAdEnabled: Boolean = false,
     val luckAdCoinReward: Int = 0,
@@ -58,7 +58,7 @@ data class RemoteConfigSnapshot(
     val isLuckAdsAvailable: Boolean
         get() = luckAdsFeatureEnabled && luckAdEnabled
 
-    /** The win bonus is available only when explicitly enabled and positive. */
+    /** The win bonus is available when enabled and positive. */
     val isWinAdBonusAvailable: Boolean
         get() = rewardedAdBonusEnabled && rewardedAdBonus > 0
 

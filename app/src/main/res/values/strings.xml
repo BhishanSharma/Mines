@@ -5,4 +5,9 @@
     <string name="startup_checking_internet">Checking internet connection…</string>
     <string name="startup_offline">No internet connection. Opening guest mode…</string>
     <string name="startup_guest_sign_in">Reconnect and relaunch Mines to open your account.</string>
+    <string name="rate_app_title">Rate Mines</string>
+    <string name="rate_app_message">Share your experience by rating Mines on Google Play.</string>
+    <string name="rate_app_action">Rate app</string>
+    <string name="rate_app_later">Remind me later</string>
+    <string name="rate_app_unavailable">Couldn’t open the Google Play listing.</string>
 </resources>

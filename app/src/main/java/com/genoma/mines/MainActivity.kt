@@ -5,6 +5,8 @@ import com.genoma.mines.life.ui.LifeRecoveryAdUi
 import com.genoma.mines.home.ui.LuckSpinUiState
 import com.genoma.mines.home.ui.LuckSpinDialog
 import com.genoma.mines.core.economy.AdEligibility
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.genoma.mines.presentation.ui.StartupLoadingScreen
@@ -19,7 +21,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -411,6 +418,7 @@ fun MinesweeperApp(
     val soundEnabled by viewModel.soundEnabled.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val gameState by viewModel.gameState.collectAsState()
+    val ratingPromptOwner by viewModel.ratingPromptOwner.collectAsState()
     val rewardedAdState by app.rewardedAdsManager.state.collectAsState()
     val remoteConfig by app.remoteConfigManager.snapshot.collectAsState()
     val winAdBonusClaimed by viewModel.winAdBonusClaimed.collectAsState()
@@ -449,9 +457,9 @@ fun MinesweeperApp(
 
     // Ask for a fresh ad as soon as a win screen with a bonus offer appears,
     // instead of waiting for the background retry.
-    LaunchedEffect(gameState?.status, winAdBonusOffer, rewardedAdState) {
-        if (gameState?.status == GameStatus.WON && winAdBonusOffer != null &&
-            rewardedAdState is RewardedAdState.Unavailable
+    val shouldPreloadWinAd = !isOffline && gameState?.status == GameStatus.WON && winAdBonusOffer != null
+    LaunchedEffect(shouldPreloadWinAd) {
+        if (shouldPreloadWinAd && rewardedAdState is RewardedAdState.Unavailable
         ) {
             app.rewardedAdsManager.loadRewardedAd()
         }
@@ -510,13 +518,18 @@ fun MinesweeperApp(
     val themePreference =
         ThemePreference.fromDarkThemeFlag(darkThemePreference)
 
-    LaunchedEffect(celebrationEvents, screen) {
+    LaunchedEffect(celebrationEvents, screen, gameState?.status) {
         if (screen is Screen.Game && celebrationEvents.isNotEmpty()) {
             screen = Screen.Celebration
         } else if (screen is Screen.Celebration && celebrationEvents.isEmpty()) {
-            viewModel.goBackToHome()
-            selectedBottomNavItem = BottomNavItem.HOME
-            screen = Screen.Home
+            val finishedGame = gameState
+            if (finishedGame?.status == GameStatus.WON) {
+                screen = Screen.Game(finishedGame.difficulty)
+            } else {
+                viewModel.goBackToHome()
+                selectedBottomNavItem = BottomNavItem.HOME
+                screen = Screen.Home
+            }
         }
     }
 
@@ -1129,7 +1142,8 @@ fun MinesweeperApp(
                             frostCellSkinEquipped = equippedCellSkin?.id == "cellskin_frost",
                             // The offer was captured when this game started, so
                             // a Remote Config change mid-game can't change it.
-                            showWinAdBonus = winAdBonusOffer != null && winBonusAdEligible,
+                            showWinAdBonus = !isOffline && winAdBonusOffer != null &&
+                                    (winBonusAdEligible || winAdBonusClaimed || winAdBonusClaimInProgress),
                             winAdBonusAmount = winAdBonusOffer ?: 0,
                             winAdBonusReady = rewardedAdState == RewardedAdState.Ready,
                             winAdBonusClaimed = winAdBonusClaimed,
@@ -1350,6 +1364,48 @@ fun MinesweeperApp(
                         app.rewardedAdsManager.loadRewardedAd()
                     }
                 }
+            }
+
+            val gameFinished = gameState?.status == GameStatus.WON || gameState?.status == GameStatus.LOST
+            val hasUnclaimedWinAd = shouldPreloadWinAd && !winAdBonusClaimed && winBonusAdEligible
+            val ratingOwner = ratingPromptOwner
+            if (ratingOwner != null && !showHeartsDialog && !luckSpinOpen && celebrationEvents.isEmpty() &&
+                (screen is Screen.Home || (screen is Screen.Game && gameFinished && !hasUnclaimedWinAd))
+            ) {
+                val remindLater = { viewModel.respondToRatingPrompt(ratingOwner, remindLater = true) }
+                AlertDialog(
+                    onDismissRequest = remindLater,
+                    title = { Text(stringResource(R.string.rate_app_title)) },
+                    text = { Text(stringResource(R.string.rate_app_message)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val packageName = context.packageName
+                            val listing = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri())
+                            val fallback = Intent(
+                                Intent.ACTION_VIEW,
+                                "https://play.google.com/store/apps/details?id=$packageName".toUri()
+                            )
+                            val opened = try {
+                                activity.startActivity(listing)
+                                true
+                            } catch (_: ActivityNotFoundException) {
+                                try {
+                                    activity.startActivity(fallback)
+                                    true
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(context, R.string.rate_app_unavailable, Toast.LENGTH_SHORT).show()
+                                    false
+                                }
+                            }
+                            if (opened) viewModel.respondToRatingPrompt(ratingOwner, remindLater = false)
+                        }) {
+                            Text(stringResource(R.string.rate_app_action))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = remindLater) { Text(stringResource(R.string.rate_app_later)) }
+                    }
+                )
             }
 
             // Drawn over whichever screen asked for it: Home (tapped the
