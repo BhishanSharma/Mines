@@ -5,6 +5,10 @@ import com.genoma.mines.life.ui.LifeRecoveryAdUi
 import com.genoma.mines.home.ui.LuckSpinUiState
 import com.genoma.mines.home.ui.LuckSpinDialog
 import com.genoma.mines.core.economy.AdEligibility
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.genoma.mines.presentation.ui.StartupLoadingScreen
+import kotlinx.coroutines.delay
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -364,6 +368,21 @@ fun MinesweeperApp(
         mutableStateOf(false)
     }
 
+    var connectivityChecked by rememberSaveable { mutableStateOf(false) }
+    var startupOffline by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!connectivityChecked) {
+            // Give Android a moment to validate the active network on launch.
+            delay(600)
+            val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
+            val capabilities = connectivityManager?.getNetworkCapabilities(connectivityManager.activeNetwork)
+            startupOffline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true
+            if (startupOffline) delay(1_200)
+            connectivityChecked = true
+        }
+    }
+
     var gameHistory by remember {
         mutableStateOf<List<GameHistoryItem>>(emptyList())
     }
@@ -591,7 +610,8 @@ fun MinesweeperApp(
         AchievementCalculator.calculate(gameHistory)
     }
 
-    if (!sessionLoaded) {
+    if (!sessionLoaded || !connectivityChecked) {
+        StartupLoadingScreen(isOffline = startupOffline)
         return
     }
 
