@@ -17,7 +17,6 @@ class StoreDataStore(private val context: Context) : StoreRepository {
         private val EQUIPPED_BOARD_THEME = stringPreferencesKey("equipped_board_theme")
         private val EQUIPPED_CELL_SKIN = stringPreferencesKey("equipped_cell_skin")
         private val EQUIPPED_AVATAR = stringPreferencesKey("equipped_avatar")
-        private const val DEFAULT_BOARD_THEME = "board_classic_teal"
     }
 
     override val ownedItemIds: Flow<Set<String>> = context.storeDataStore.data.map { prefs ->
@@ -28,8 +27,8 @@ class StoreDataStore(private val context: Context) : StoreRepository {
             .toSet()
     }
 
-    override val equippedBoardThemeId: Flow<String> = context.storeDataStore.data.map { prefs ->
-        prefs[EQUIPPED_BOARD_THEME] ?: DEFAULT_BOARD_THEME
+    override val equippedBoardThemeId: Flow<String?> = context.storeDataStore.data.map { prefs ->
+        prefs[EQUIPPED_BOARD_THEME]
     }
 
     override val equippedCellSkinId: Flow<String?> = context.storeDataStore.data.map { prefs ->
@@ -58,9 +57,10 @@ class StoreDataStore(private val context: Context) : StoreRepository {
         }
     }
 
-    override suspend fun equipBoardTheme(itemId: String) {
+    override suspend fun equipBoardTheme(itemId: String?) {
         context.storeDataStore.edit { prefs ->
-            prefs[EQUIPPED_BOARD_THEME] = itemId
+            if (itemId == null) prefs.remove(EQUIPPED_BOARD_THEME)
+            else prefs[EQUIPPED_BOARD_THEME] = itemId
         }
     }
 

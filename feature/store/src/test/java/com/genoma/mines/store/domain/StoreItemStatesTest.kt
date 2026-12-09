@@ -82,10 +82,20 @@ class StoreItemStatesTest {
     }
 
     @Test
-    fun `every catalog item is visible when no item is flag gated`() {
-        assertEquals(
-            StoreCatalog.allItems,
-            StoreCatalog.visibleItems(newThemeEnabled = false, ownedItemIds = emptySet())
-        )
+    fun `default board theme respects saved choices and rejects non-theme ids`() {
+        val santa = "board_santa_christmas"
+        val classic = StoreCatalog.DEFAULT_BOARD_THEME_ID
+        assertEquals(santa, StoreCatalog.resolveBoardThemeId(santa))
+        assertEquals(classic, StoreCatalog.resolveBoardThemeId(santa, classic))
+        assertEquals(classic, StoreCatalog.resolveBoardThemeId("cellskin_frost"))
+    }
+
+    @Test
+    fun `Christmas theme is listed when enabled, owned or the default`() {
+        val id = "board_santa_christmas"
+        assertFalse(StoreCatalog.visibleItems(false, emptySet()).any { it.id == id })
+        assertTrue(StoreCatalog.visibleItems(true, emptySet()).any { it.id == id })
+        assertTrue(StoreCatalog.visibleItems(false, setOf(id)).any { it.id == id })
+        assertTrue(StoreCatalog.visibleItems(false, emptySet(), defaultThemeId = id).any { it.id == id })
     }
 }

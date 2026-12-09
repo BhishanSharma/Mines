@@ -31,6 +31,7 @@ fun ScreenSurface(
 ) {
     val themeVariant = LocalMinesThemeVariant.current
     val isOcean = themeVariant == MinesThemeVariant.DEEP_OCEAN
+    val isChristmas = themeVariant == MinesThemeVariant.SANTA_CHRISTMAS
     val isClassicAmbient = classicAmbient != null && themeVariant == MinesThemeVariant.CLASSIC_TEAL
 
     Box(modifier = modifier) {
@@ -43,6 +44,11 @@ fun ScreenSurface(
                 lively = classicAmbient != null
             )
 
+            isChristmas -> SantaChristmasBackdrop(
+                modifier = Modifier.fillMaxSize(),
+                animateLights = classicAmbient != null
+            )
+
             isClassicAmbient -> ClassicAmbientBackdrop(
                 modifier = Modifier.fillMaxSize(),
                 // Smart-cast: isClassicAmbient already checked it's non-null.
@@ -52,7 +58,7 @@ fun ScreenSurface(
 
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = if (isOcean || isClassicAmbient) Color.Transparent else MaterialTheme.colorScheme.background,
+            color = if (isOcean || isChristmas || isClassicAmbient) Color.Transparent else MaterialTheme.colorScheme.background,
             // Set explicitly: a transparent Surface can't infer it.
             contentColor = MaterialTheme.colorScheme.onBackground,
             content = content

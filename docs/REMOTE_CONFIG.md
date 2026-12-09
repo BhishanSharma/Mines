@@ -123,8 +123,15 @@ moving the clock to a new day resets the local counts.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `cellskin_frost`, `avatar_robo`. |
-| `new_theme_enabled` | Boolean | `false` | — | Immediate | Shows catalog items listed in `StoreCatalog.newThemeItemIds` (empty in this release, so it currently has no effect). Owners always keep seeing what they own. |
+| `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `board_santa_christmas`, `cellskin_frost`, `avatar_robo`. |
+| `default_board_theme_id` | String | `board_classic_teal` | Shipped board theme ID (≤ 64 chars) | Immediate | Sets the app and board theme for players who follow the default. Use `board_santa_christmas` for Christmas or `board_deep_ocean` for Deep Ocean. Blank or unknown IDs fall back to Classic Teal. |
+| `new_theme_enabled` | Boolean | `false` | — | Immediate | Lists Santa Christmas (`board_santa_christmas`) in the Store for 10 Gems. Owners can still see and equip it after the flag is turned off. |
+
+The configured default is available for free while active, even if its Store
+release flag is off. This does not grant ownership. Explicit saved choices,
+including Classic Teal, take precedence. **Reset to default look** clears the
+saved theme choice so future changes can apply. Set the key back to
+`board_classic_teal` after a seasonal event.
 
 ## Product controls to add
 
@@ -210,7 +217,6 @@ Examples that fit this model
 | Both wallet types can start at zero Coins while `minimum_start_coins` defaults to 20. | Verify a fresh account and a fresh guest can start playing before launching a welcome or gameplay event. Choose a zero-cost starting route or a trusted starter grant. |
 | `conversion_limit_daily` accepts up to 1,000,000 in the app. The checked-in Firestore rules cap the stored count at 20. | Publish at most 20 until the parser, tests, and server-side rules agree. Signed-in writes above the rules limit would fail even when the app accepts them. |
 | Luck Spin accepts up to 100,000 Coins or 1,000 Gems per slot. The checked-in Firestore rules limit credits to 20,000 Coins or 100 Gems per write. | Keep signed-in Luck Spin payouts within those limits and test settlement together with the ledger write. |
-| `new_theme_enabled` has an empty set of gated items. | Ship the item and wire its catalog ID before attempting a theme launch using that flag. |
 | Guest and signed-in games use separate data paths. Existing game settlements and history can queue and retry independently. | Keep a campaign claim out of both guest flows. Validate duplicate claims, reconnect, account switching, and rollback before releasing wallet campaigns. |
 | The event banner is currently text-only and has no campaign ID or expiry. | Use it for an announcement now. Implement an event window and a supported destination before relying on it for a timed CTA. |
 

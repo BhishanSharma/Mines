@@ -105,6 +105,7 @@ import com.genoma.mines.game.domain.GameStatus
 import com.genoma.mines.core.theme.MinesTheme
 import com.genoma.mines.core.theme.MinesThemeVariant
 import com.genoma.mines.core.ui.components.ClassicAmbientBackdrop
+import com.genoma.mines.core.ui.components.SantaChristmasBackdrop
 import com.genoma.mines.core.ui.components.ClassicAmbientStyle
 import com.genoma.mines.core.ui.components.ConfettiOverlay
 
@@ -198,6 +199,10 @@ fun GameScreen(
             )
         }
 
+        if (themeVariant == MinesThemeVariant.SANTA_CHRISTMAS) {
+            SantaChristmasBackdrop(modifier = Modifier.fillMaxSize())
+        }
+
         // Behind the board and result banner, not over them: it frames the
         // win without covering the text the player needs to read.
         ConfettiOverlay(
@@ -207,7 +212,7 @@ fun GameScreen(
 
         Surface(
             modifier = Modifier.fillMaxSize(),
-            // Both themes paint their own scene behind the board.
+            // The selected theme paints its own scene behind the board.
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {

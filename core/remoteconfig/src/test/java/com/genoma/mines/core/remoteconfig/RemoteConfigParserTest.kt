@@ -119,6 +119,14 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun `default board theme trims ids and rejects long values`() {
+        val key = Keys.DEFAULT_BOARD_THEME_ID
+        assertEquals("board_santa_christmas", parse(key to " board_santa_christmas ").snapshot.defaultBoardThemeId)
+        assertEquals("board_classic_teal", parse(key to " ").snapshot.defaultBoardThemeId)
+        assertEquals("board_classic_teal", parse(key to "x".repeat(65)).snapshot.defaultBoardThemeId)
+    }
+
+    @Test
     fun `event banner needs both the flag and text`() {
         assertFalse(parse(Keys.EVENT_BANNER_ENABLED to "true").snapshot.isEventBannerVisible)
         assertTrue(

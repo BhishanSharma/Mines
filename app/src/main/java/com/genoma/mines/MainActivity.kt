@@ -344,12 +344,13 @@ fun MinesweeperApp(
         }
 
         val guestOwnedItemIds = guestStoreDataStore.ownedItemIds.first()
-        if (guestOwnedItemIds.isNotEmpty()) {
+        val guestSelectedThemeId = guestStoreDataStore.equippedBoardThemeId.first()
+        if (guestOwnedItemIds.isNotEmpty() || guestSelectedThemeId != null) {
             try {
                 firestoreStoreRepository.migrateGuestStoreItems(
                     uid = uid,
                     ownedItemIds = guestOwnedItemIds,
-                    equippedBoardThemeId = guestStoreDataStore.equippedBoardThemeId.first(),
+                    equippedBoardThemeId = guestSelectedThemeId,
                     equippedCellSkinId = guestStoreDataStore.equippedCellSkinId.first(),
                     equippedAvatarId = guestStoreDataStore.equippedAvatarId.first()
                 )
@@ -1252,8 +1253,10 @@ fun MinesweeperApp(
                 }
 
                 is Screen.Store -> {
-                    val storeItems = remember(remoteConfig.newThemeEnabled, ownedStoreItemIds) {
-                        StoreCatalog.visibleItems(remoteConfig.newThemeEnabled, ownedStoreItemIds)
+                    val defaultThemeId by viewModel.defaultBoardThemeId.collectAsState()
+                    val selectedThemeId by viewModel.selectedBoardThemeId.collectAsState()
+                    val storeItems = remember(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId) {
+                        StoreCatalog.visibleItems(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId)
                     }
 
                     StoreScreen(
@@ -1285,7 +1288,9 @@ fun MinesweeperApp(
                         ),
                         isBusy = isPurchasing || isConverting,
                         onUnequip = { item -> viewModel.unequipStoreItem(item) },
-                        onResetToDefaults = { viewModel.resetCosmeticsToDefault() }
+                        onResetToDefaults = { viewModel.resetCosmeticsToDefault() },
+                        defaultBoardThemeId = defaultThemeId,
+                        hasBoardThemeOverride = selectedThemeId != null
                     )
                 }
 

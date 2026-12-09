@@ -100,7 +100,9 @@ fun StoreScreen(
     // True while a purchase or conversion is in flight: buttons are disabled.
     isBusy: Boolean = false,
     onUnequip: (StoreItem) -> Unit = {},
-    onResetToDefaults: () -> Unit = {}
+    onResetToDefaults: () -> Unit = {},
+    defaultBoardThemeId: String = StoreCatalog.DEFAULT_BOARD_THEME_ID,
+    hasBoardThemeOverride: Boolean = equippedBoardThemeId != defaultBoardThemeId
 ) {
     ScreenSurface(
         modifier = Modifier.fillMaxSize()
@@ -171,15 +173,16 @@ fun StoreScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(StoreSpacing.rowGap)) {
                             categoryItems.forEach { item ->
+                                val isDefault = item.id == defaultBoardThemeId
                                 val state = StoreItemStates.resolve(
                                     price = item.price,
-                                    owned = ownedItemIds.contains(item.id),
+                                    owned = isDefault || ownedItemIds.contains(item.id),
                                     equipped = when (item) {
                                         is BoardThemeItem -> equippedBoardThemeId == item.id
                                         is CellSkinItem -> equippedCellSkinId == item.id
                                         is AvatarStoreItem -> equippedAvatarStoreItemId == item.id
                                     },
-                                    isDefault = item.id == StoreCatalog.DEFAULT_BOARD_THEME_ID,
+                                    isDefault = isDefault,
                                     canApplyFromStore = true,
                                     gemBalance = diamondBalance
                                 )
@@ -199,7 +202,7 @@ fun StoreScreen(
                     }
                 }
 
-                val customised = equippedBoardThemeId != StoreCatalog.DEFAULT_BOARD_THEME_ID ||
+                val customised = hasBoardThemeOverride ||
                         equippedCellSkinId != null || equippedAvatarStoreItemId != null
 
                 // Explicit reset (plan §1.6). Owned items stay owned.

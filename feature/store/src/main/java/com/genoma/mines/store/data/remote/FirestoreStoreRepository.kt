@@ -8,8 +8,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
-private const val DEFAULT_BOARD_THEME = "board_classic_teal"
-
 class FirestoreStoreRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -32,8 +30,7 @@ class FirestoreStoreRepository(
             trySend(
                 StoreSnapshot(
                     ownedItemIds = ownedItemIds,
-                    equippedBoardThemeId = snapshot?.getString("equippedBoardThemeId")
-                        ?: DEFAULT_BOARD_THEME,
+                    equippedBoardThemeId = snapshot?.getString("equippedBoardThemeId"),
                     equippedCellSkinId = snapshot?.getString("equippedCellSkinId"),
                     equippedAvatarId = snapshot?.getString("equippedAvatarId")
                 )
@@ -65,9 +62,9 @@ class FirestoreStoreRepository(
         ).await()
     }
 
-    suspend fun equipBoardTheme(uid: String, itemId: String) {
+    suspend fun equipBoardTheme(uid: String, itemId: String?) {
         userDoc(uid).set(
-            mapOf("equippedBoardThemeId" to itemId),
+            mapOf("equippedBoardThemeId" to (itemId ?: FieldValue.delete())),
             SetOptions.merge()
         ).await()
     }
@@ -97,16 +94,17 @@ class FirestoreStoreRepository(
     suspend fun migrateGuestStoreItems(
         uid: String,
         ownedItemIds: Set<String>,
-        equippedBoardThemeId: String,
+        equippedBoardThemeId: String?,
         equippedCellSkinId: String?,
         equippedAvatarId: String? = null
     ) {
-        if (ownedItemIds.isEmpty()) return
-
-        val updates = mutableMapOf<String, Any>(
-            "ownedStoreItemIds" to FieldValue.arrayUnion(*ownedItemIds.toTypedArray()),
-            "equippedBoardThemeId" to equippedBoardThemeId
-        )
+        val updates = mutableMapOf<String, Any>()
+        if (ownedItemIds.isNotEmpty()) {
+            updates["ownedStoreItemIds"] = FieldValue.arrayUnion(*ownedItemIds.toTypedArray())
+        }
+        if (equippedBoardThemeId != null) {
+            updates["equippedBoardThemeId"] = equippedBoardThemeId
+        }
 
         if (equippedCellSkinId != null) {
             updates["equippedCellSkinId"] = equippedCellSkinId
@@ -116,6 +114,6 @@ class FirestoreStoreRepository(
             updates["equippedAvatarId"] = equippedAvatarId
         }
 
-        userDoc(uid).set(updates, SetOptions.merge()).await()
+        if (updates.isNotEmpty()) userDoc(uid).set(updates, SetOptions.merge()).await()
     }
 }

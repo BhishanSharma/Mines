@@ -126,9 +126,9 @@ class MinesweeperViewModel(
 
     private val feedback = GameFeedback(application)
 
-    private val remoteConfig
-        get() = (getApplication<Application>() as MinesApplication)
-            .remoteConfigManager.snapshot.value
+    private val remoteConfigFlow: StateFlow<RemoteConfigSnapshot> =
+        (application as MinesApplication).remoteConfigManager.snapshot
+    private val remoteConfig get() = remoteConfigFlow.value
 
     private val settings = SettingsDataStore(application)
 
@@ -306,8 +306,17 @@ class MinesweeperViewModel(
     private val _ownedStoreItemIds = MutableStateFlow<Set<String>>(emptySet())
     val ownedStoreItemIds: StateFlow<Set<String>> = _ownedStoreItemIds.asStateFlow()
 
-    private val _equippedBoardThemeId = MutableStateFlow("board_classic_teal")
-    val equippedBoardThemeId: StateFlow<String> = _equippedBoardThemeId.asStateFlow()
+    val defaultBoardThemeId: StateFlow<String> = remoteConfigFlow
+        .map { StoreCatalog.resolveBoardThemeId(it.defaultBoardThemeId) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, StoreCatalog.DEFAULT_BOARD_THEME_ID)
+
+    val selectedBoardThemeId: StateFlow<String?> = storeDataStore.equippedBoardThemeId
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val equippedBoardThemeId: StateFlow<String> =
+        combine(defaultBoardThemeId, selectedBoardThemeId) { defaultId, selectedId ->
+            StoreCatalog.resolveBoardThemeId(defaultId, selectedId)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, StoreCatalog.DEFAULT_BOARD_THEME_ID)
 
     private val _equippedCellSkinId = MutableStateFlow<String?>(null)
     val equippedCellSkinId: StateFlow<String?> = _equippedCellSkinId.asStateFlow()
@@ -320,9 +329,6 @@ class MinesweeperViewModel(
 
     private val _feedbackSubmitted = MutableStateFlow(false)
     val feedbackSubmitted: StateFlow<Boolean> = _feedbackSubmitted.asStateFlow()
-
-    private val remoteConfigFlow: StateFlow<RemoteConfigSnapshot> =
-        (application as MinesApplication).remoteConfigManager.snapshot
 
     private val adUsageStore = AdUsageStore(application)
 
@@ -511,12 +517,6 @@ class MinesweeperViewModel(
             }
 
             launch {
-                storeDataStore.equippedBoardThemeId.collect {
-                    _equippedBoardThemeId.value = it
-                }
-            }
-
-            launch {
                 storeDataStore.equippedCellSkinId.collect {
                     _equippedCellSkinId.value = it
                 }
@@ -590,6 +590,13 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
+                if (item is BoardThemeItem && item.id == defaultBoardThemeId.value &&
+                    item.id !in _ownedStoreItemIds.value
+                ) {
+                    storeDataStore.equipBoardTheme(null)
+                    return@launch
+                }
+
                 val owned = item.price <= 0 || item.id in _ownedStoreItemIds.value
 
                 if (!owned) {
@@ -645,7 +652,7 @@ class MinesweeperViewModel(
             try {
                 when (item) {
                     is BoardThemeItem ->
-                        storeDataStore.equipBoardTheme(StoreCatalog.DEFAULT_BOARD_THEME_ID)
+                        storeDataStore.equipBoardTheme(null)
 
                     is CellSkinItem -> storeDataStore.unequipCellSkin()
 
@@ -663,7 +670,7 @@ class MinesweeperViewModel(
     fun resetCosmeticsToDefault() {
         viewModelScope.launch {
             try {
-                storeDataStore.equipBoardTheme(StoreCatalog.DEFAULT_BOARD_THEME_ID)
+                storeDataStore.equipBoardTheme(null)
                 storeDataStore.unequipCellSkin()
                 resetAvatar()
                 _redeemResultMessage.value = "Default look restored. You keep everything you own."

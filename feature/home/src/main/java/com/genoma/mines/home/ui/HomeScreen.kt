@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import com.genoma.mines.core.theme.MinesPreviews
 import com.genoma.mines.core.ui.components.ClassicAmbientStyle
 import com.genoma.mines.core.ui.components.ScreenSurface
+import com.genoma.mines.core.ui.components.SantaChristmasArtwork
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -741,6 +742,11 @@ private fun IconPillButton(
 private fun MinesHeroIllustration(
     modifier: Modifier = Modifier
 ) {
+    if (LocalMinesThemeVariant.current == MinesThemeVariant.SANTA_CHRISTMAS) {
+        SantaChristmasArtwork(modifier = modifier.aspectRatio(1f))
+        return
+    }
+
     Box(
         modifier = modifier.aspectRatio(1f),
         contentAlignment = Alignment.Center

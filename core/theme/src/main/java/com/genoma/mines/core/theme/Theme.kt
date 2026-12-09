@@ -32,6 +32,26 @@ private fun darkColorSchemeFor(variant: MinesThemeVariant): ColorScheme = when (
         outline = DarkOutline,
         outlineVariant = DarkOutline
     )
+    MinesThemeVariant.SANTA_CHRISTMAS -> darkColorScheme(
+        primary = Color(0xFFFFB6B7),
+        onPrimary = Color(0xFF590E1E),
+        primaryContainer = Color(0xFF712336),
+        onPrimaryContainer = Color(0xFFFFECE7),
+        secondary = Color(0xFFEFB7A6),
+        onSecondary = Color(0xFF4B241E),
+        secondaryContainer = Color(0xFF532C27),
+        onSecondaryContainer = Color(0xFFFFDACE),
+        background = Color(0xFF261418),
+        onBackground = Color(0xFFFFF0E9),
+        surface = Color(0xFF32191F),
+        onSurface = Color(0xFFFFF0E9),
+        surfaceVariant = Color(0xFF49262D),
+        onSurfaceVariant = Color(0xFFF1C9C5),
+        surfaceContainer = Color(0xFF3C2027),
+        surfaceContainerHigh = Color(0xFF4B282F),
+        outline = Color(0xFFCB9697),
+        outlineVariant = Color(0xFF7B5156)
+    )
     MinesThemeVariant.DEEP_OCEAN -> darkColorScheme(
         primary = OceanPrimaryDark,
         onPrimary = Color(0xFF00202C),
@@ -70,6 +90,26 @@ private fun lightColorSchemeFor(variant: MinesThemeVariant): ColorScheme = when 
         onSurfaceVariant = LightOnSurfaceVariant,
         outline = LightOutline,
         outlineVariant = LightOutline
+    )
+    MinesThemeVariant.SANTA_CHRISTMAS -> lightColorScheme(
+        primary = Color(0xFFA31F36),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFDBD9),
+        onPrimaryContainer = Color(0xFF5F0B1E),
+        secondary = Color(0xFF884B42),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFFFDAD1),
+        onSecondaryContainer = Color(0xFF542923),
+        background = Color(0xFFFFF4ED),
+        onBackground = Color(0xFF361A20),
+        surface = Color(0xFFFFFBF7),
+        onSurface = Color(0xFF361A20),
+        surfaceVariant = Color(0xFFF6DDD8),
+        onSurfaceVariant = Color(0xFF603A40),
+        surfaceContainer = Color(0xFFFFEAE5),
+        surfaceContainerHigh = Color(0xFFFBE0DC),
+        outline = Color(0xFF996A6C),
+        outlineVariant = Color(0xFFE4BFBD)
     )
     MinesThemeVariant.DEEP_OCEAN -> lightColorScheme(
         primary = OceanPrimaryLight,

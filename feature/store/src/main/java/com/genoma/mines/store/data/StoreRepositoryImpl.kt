@@ -41,7 +41,7 @@ class StoreRepositoryImpl(
     override val ownedItemIds: Flow<Set<String>> =
         storeSnapshot.map { it.ownedItemIds }
 
-    override val equippedBoardThemeId: Flow<String> =
+    override val equippedBoardThemeId: Flow<String?> =
         storeSnapshot.map { it.equippedBoardThemeId }
 
     override val equippedCellSkinId: Flow<String?> =
@@ -77,7 +77,7 @@ class StoreRepositoryImpl(
         }
     }
 
-    override suspend fun equipBoardTheme(itemId: String) {
+    override suspend fun equipBoardTheme(itemId: String?) {
         when (val session = sessionManager.currentSession) {
             is UserSession.Authenticated ->
                 firestoreStore.equipBoardTheme(session.firebaseUid, itemId)
