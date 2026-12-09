@@ -130,7 +130,15 @@ class MinesweeperViewModel(
 
     private val settings = SettingsDataStore(application)
 
-    private val sessionManager = SessionManager()
+    private val sessionManager = SessionManager(accountAccessInitiallyEnabled = false)
+    private val _startupOnline = MutableStateFlow<Boolean?>(null)
+    val startupOnline: StateFlow<Boolean?> = _startupOnline.asStateFlow()
+
+    fun finishStartup(isOnline: Boolean) {
+        if (_startupOnline.value != null) return
+        if (isOnline) sessionManager.enableAccountAccess()
+        _startupOnline.value = isOnline
+    }
     private val scoreCalculator = ScoreCalculator()
 
     private val guestStore = StoreDataStore(application)

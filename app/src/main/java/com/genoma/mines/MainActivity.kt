@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -194,7 +195,30 @@ class MainActivity : ComponentActivity() {
                 ?.style?.themeVariant ?: MinesThemeVariant.CLASSIC_TEAL
 
             MinesTheme(darkTheme = darkTheme, themeVariant = themeVariant) {
-                MinesweeperApp(viewModel = viewModel)
+                val startupOnline by viewModel.startupOnline.collectAsState()
+                var showOfflineMessage by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    if (viewModel.startupOnline.value == null) {
+                        // Give Android a moment to validate the active network on launch.
+                        delay(600)
+                        val connectivity = getSystemService(ConnectivityManager::class.java)
+                        val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+                        val isOnline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                        showOfflineMessage = !isOnline
+                        if (showOfflineMessage) delay(1_200)
+                        viewModel.finishStartup(isOnline)
+                    }
+                }
+
+                val isOnline = startupOnline
+                if (isOnline == null) {
+                    StartupLoadingScreen(isOffline = showOfflineMessage)
+                } else {
+                    key(isOnline) {
+                        MinesweeperApp(viewModel = viewModel, isOffline = !isOnline)
+                    }
+                }
             }
         }
     }
@@ -216,7 +240,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MinesweeperApp(
-    viewModel: MinesweeperViewModel = viewModel()
+    viewModel: MinesweeperViewModel,
+    isOffline: Boolean
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -261,9 +286,10 @@ fun MinesweeperApp(
         mutableStateOf(false)
     }
 
-    val userProfile by sessionStore.userProfile.collectAsState(
-        initial = null
-    )
+    val savedProfile by sessionStore.userProfile.collectAsState(initial = null)
+    val userProfile = savedProfile?.takeIf {
+        !isOffline && it.id == FirebaseAuth.getInstance().currentUser?.uid
+    }
 
     /**
      * Uploads guest progress (games, wallet, store items) into [uid]'s new
@@ -347,7 +373,8 @@ fun MinesweeperApp(
     )
 
     var screen by rememberSaveable(stateSaver = ScreenSaver) {
-        mutableStateOf<Screen>(Screen.Login)
+        val hasAccount = FirebaseAuth.getInstance().currentUser != null
+        mutableStateOf<Screen>(if (isOffline || hasAccount) Screen.Home else Screen.Login)
     }
 
     // True while Settings / How to Play was opened from an unfinished game,
@@ -362,25 +389,6 @@ fun MinesweeperApp(
 
     var selectedDifficulty by rememberSaveable {
         mutableStateOf(Difficulty.EASY)
-    }
-
-    var sessionLoaded by remember {
-        mutableStateOf(false)
-    }
-
-    var connectivityChecked by rememberSaveable { mutableStateOf(false) }
-    var startupOffline by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        if (!connectivityChecked) {
-            // Give Android a moment to validate the active network on launch.
-            delay(600)
-            val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
-            val capabilities = connectivityManager?.getNetworkCapabilities(connectivityManager.activeNetwork)
-            startupOffline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true
-            if (startupOffline) delay(1_200)
-            connectivityChecked = true
-        }
     }
 
     var gameHistory by remember {
@@ -502,18 +510,6 @@ fun MinesweeperApp(
         }
     }
 
-    LaunchedEffect(Unit) {
-        val savedProfile = sessionStore.userProfile.first()
-
-        // Only redirect from the initial Login screen; a restored screen
-        // (after rotation or process death) must be kept.
-        if (savedProfile != null && screen is Screen.Login) {
-            screen = Screen.Home
-        }
-
-        sessionLoaded = true
-    }
-
     LaunchedEffect(screen) {
         when (screen) {
 
@@ -608,11 +604,6 @@ fun MinesweeperApp(
 
     val achievementTracks = remember(gameHistory) {
         AchievementCalculator.calculate(gameHistory)
-    }
-
-    if (!sessionLoaded || !connectivityChecked) {
-        StartupLoadingScreen(isOffline = startupOffline)
-        return
     }
 
     // Leaves Settings / How to Play, returning to the game they were opened
@@ -894,7 +885,11 @@ fun MinesweeperApp(
                         },
 
                         onSignInClick = {
-                            screen = Screen.Login
+                            if (isOffline) {
+                                Toast.makeText(context, R.string.startup_guest_sign_in, Toast.LENGTH_SHORT).show()
+                            } else {
+                                screen = Screen.Login
+                            }
                         },
 
                         onDeleteAccount = {
