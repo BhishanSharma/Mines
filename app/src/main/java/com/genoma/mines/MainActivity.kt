@@ -81,6 +81,7 @@ import kotlinx.coroutines.launch
 import com.genoma.mines.moregames.ui.MoreGamesScreen
 import com.genoma.mines.tournament.ui.TournamentScreen
 import com.genoma.mines.wallet.data.CoinWalletDataStore
+import com.genoma.mines.life.ui.EmptyLivesToast
 import com.genoma.mines.life.ui.HeartsDialog
 import com.genoma.mines.life.ui.rememberLifeStatus
 
@@ -475,6 +476,25 @@ fun MinesweeperApp(
     val lifeStatus = rememberLifeStatus(lifeSnapshot)
     val showHeartsDialog by viewModel.showHeartsDialog.collectAsState()
     val isRefillingHearts by viewModel.isRefillingHearts.collectAsState()
+    val recoveryAdUi = lifeRecoveryAd?.let { eligibility ->
+        lifeRecoveryAdUi(eligibility, adReady, adBusy, lifeRecoveryInProgress)
+    }
+    var lifePromptDismissed by rememberSaveable(lifeStatus.hasHearts) { mutableStateOf(false) }
+    val showLifePrompt = !isOffline && !lifeStatus.hasHearts && !showHeartsDialog &&
+            !lifePromptDismissed && (lifeRecoveryAd == AdEligibility.Eligible || lifeRecoveryInProgress) &&
+            (screen is Screen.Home || (screen is Screen.Game && gameState?.status == GameStatus.LOST))
+
+    LaunchedEffect(showLifePrompt) {
+        if (showLifePrompt && rewardedAdState is RewardedAdState.Unavailable) {
+            app.rewardedAdsManager.loadRewardedAd()
+        }
+    }
+
+    fun watchLifeRecoveryAd() {
+        viewModel.lifeRecoveryClaimId()?.let { claimId ->
+            showRewarded { viewModel.claimLifeRecovery(claimId) }
+        }
+    }
 
     val equippedBoardTheme = StoreCatalog.boardThemeById(equippedBoardThemeId)
     val equippedCellSkin = StoreCatalog.cellSkinById(equippedCellSkinId)
@@ -669,6 +689,14 @@ fun MinesweeperApp(
         // (ScreenTopBar, Home, Login...). Padding here as well doubled the
         // top gap and left a plain strip above Deep Ocean's backdrop.
         contentWindowInsets = WindowInsets(0),
+        snackbarHost = {
+            EmptyLivesToast(
+                visible = showLifePrompt,
+                recoveryAd = recoveryAdUi,
+                onWatchAd = ::watchLifeRecoveryAd,
+                onDismiss = { lifePromptDismissed = true }
+            )
+        },
         bottomBar = {
 
 
@@ -1342,19 +1370,8 @@ fun MinesweeperApp(
                         selectedBottomNavItem = BottomNavItem.STORE
                         screen = Screen.Store
                     },
-                    recoveryAd = lifeRecoveryAd?.let { eligibility ->
-                        lifeRecoveryAdUi(
-                            eligibility = eligibility,
-                            adReady = adReady,
-                            adBusy = adBusy,
-                            claiming = lifeRecoveryInProgress
-                        )
-                    },
-                    onWatchRecoveryAd = {
-                        viewModel.lifeRecoveryClaimId()?.let { claimId ->
-                            showRewarded { viewModel.claimLifeRecovery(claimId) }
-                        }
-                    }
+                    recoveryAd = recoveryAdUi,
+                    onWatchRecoveryAd = ::watchLifeRecoveryAd
                 )
             }
         }

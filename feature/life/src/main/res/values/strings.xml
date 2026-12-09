@@ -1,0 +1,4 @@
+<resources>
+    <string name="empty_lives_prompt">Out of lives</string>
+    <string name="dismiss_life_prompt">Dismiss life recovery prompt</string>
+</resources>
