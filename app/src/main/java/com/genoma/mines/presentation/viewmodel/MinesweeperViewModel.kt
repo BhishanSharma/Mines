@@ -109,6 +109,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Date
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
@@ -1027,12 +1028,20 @@ class MinesweeperViewModel(
         owner: String
     ) {
         try {
-            recordCelebrations(state, result, score, gameResult, owner)
+            recordCelebrations(state, result, score, gameResult)
         } finally {
             // The result must be stored even if reading the history or the
             // celebration logic failed (for example while offline), and even
             // if this screen is already being torn down.
-            withContext(NonCancellable) { saveResultDurably(resultId, gameResult) }
+            withContext(NonCancellable) {
+                try {
+                    settings.recordGameForRating(owner)
+                } catch (exception: IOException) {
+                    Log.w(TAG, "Couldn't update rating reminders", exception)
+                } finally {
+                    saveResultDurably(resultId, gameResult)
+                }
+            }
         }
     }
 
@@ -1040,8 +1049,7 @@ class MinesweeperViewModel(
         state: GameState,
         result: GameResultType,
         score: Int,
-        gameResult: GameResult,
-        owner: String
+        gameResult: GameResult
     ) {
         run {
             val historyBeforeThisGame = gameRepository.getGameHistory()
@@ -1136,7 +1144,6 @@ class MinesweeperViewModel(
                 _celebrationEvents.value =
                     _celebrationEvents.value + newCelebrations
             }
-            settings.recordGameForRating(owner, hasPreviousGames = historyBeforeThisGame.isNotEmpty())
         }
     }
 

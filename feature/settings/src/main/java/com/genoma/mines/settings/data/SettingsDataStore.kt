@@ -18,7 +18,8 @@ class SettingsDataStore(
 
     private companion object {
         const val RATING_PROMPT_DISABLED = -1
-        const val GAMES_BEFORE_RATING_REMINDER = 3
+        const val FIRST_RATING_REMINDER_GAMES = 3
+        const val SECOND_RATING_REMINDER_GAMES = 5
         val SOUND_ENABLED =
             booleanPreferencesKey("sound_enabled")
 
@@ -58,29 +59,44 @@ class SettingsDataStore(
     fun ratingPromptDue(owner: String): Flow<Boolean> =
         context.settingsDataStore.data.map { it[ratingPromptKey(owner)] == 0 }
 
-    suspend fun recordGameForRating(owner: String, hasPreviousGames: Boolean) {
+    suspend fun recordGameForRating(owner: String) {
         val key = ratingPromptKey(owner)
+        val reminders = ratingReminderCountKey(owner)
         context.settingsDataStore.edit { preferences ->
             val gamesUntilPrompt = preferences[key]
             when {
-                gamesUntilPrompt == null -> {
-                    preferences[key] = if (hasPreviousGames) RATING_PROMPT_DISABLED else 0
+                gamesUntilPrompt == null -> preferences[key] = 0
+                gamesUntilPrompt > 0 -> {
+                    // A countdown from the previous schedule was already a first reminder.
+                    if (preferences[reminders] == null) preferences[reminders] = 1
+                    preferences[key] = gamesUntilPrompt - 1
                 }
-                gamesUntilPrompt > 0 -> preferences[key] = gamesUntilPrompt - 1
             }
         }
     }
 
     suspend fun respondToRatingPrompt(owner: String, remindLater: Boolean) {
         val key = ratingPromptKey(owner)
+        val reminders = ratingReminderCountKey(owner)
         context.settingsDataStore.edit { preferences ->
-            if (preferences[key] == 0) {
-                preferences[key] = if (remindLater) GAMES_BEFORE_RATING_REMINDER else RATING_PROMPT_DISABLED
+            if (preferences[key] != 0) return@edit
+            val reminderCount = preferences[reminders] ?: 0
+            preferences[key] = when {
+                !remindLater -> RATING_PROMPT_DISABLED
+                reminderCount == 0 -> FIRST_RATING_REMINDER_GAMES
+                reminderCount == 1 -> SECOND_RATING_REMINDER_GAMES
+                else -> RATING_PROMPT_DISABLED
+            }
+            if (preferences[key] == RATING_PROMPT_DISABLED) {
+                preferences.remove(reminders)
+            } else {
+                preferences[reminders] = reminderCount + 1
             }
         }
     }
 
     private fun ratingPromptKey(owner: String) = intPreferencesKey("rating_prompt_$owner")
+    private fun ratingReminderCountKey(owner: String) = intPreferencesKey("rating_reminders_$owner")
 
     suspend fun setSoundEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->

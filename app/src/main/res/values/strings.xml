@@ -10,7 +10,7 @@
     <string name="startup_saved_online">Your account is ready to continue.</string>
     <string name="rate_app_title">Rate Mines</string>
     <string name="rate_app_message">Share your experience by rating Mines on Google Play.</string>
-    <string name="rate_app_action">Rate app</string>
+    <string name="rate_app_action">Rate now</string>
     <string name="rate_app_later">Remind me later</string>
     <string name="rate_app_unavailable">Couldn’t open the Google Play listing.</string>
 </resources>

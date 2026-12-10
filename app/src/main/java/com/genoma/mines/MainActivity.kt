@@ -10,7 +10,6 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import com.genoma.mines.presentation.ui.StartupLoadingScreen
-import kotlinx.coroutines.delay
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -39,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -170,6 +170,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -185,12 +188,6 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        // Privacy consent (UMP) before any ad request; ads start once allowed.
-        val app = application as MinesApplication
-        app.adConsentManager.gatherConsent(this) {
-            app.initializeMobileAds()
-        }
-
         setContent {
             val viewModel: MinesweeperViewModel = viewModel()
 
@@ -204,17 +201,20 @@ class MainActivity : ComponentActivity() {
 
             MinesTheme(darkTheme = darkTheme, themeVariant = themeVariant) {
                 val resumeAccount by viewModel.resumeAccountOnLaunch.collectAsState()
-                LaunchedEffect(Unit) {
-                    if (viewModel.resumeAccountOnLaunch.value == null) {
-                        delay(850)
-                        viewModel.finishStartup(FirebaseAuth.getInstance().currentUser != null)
-                    }
-                }
 
                 val resumeSavedAccount = resumeAccount
                 if (resumeSavedAccount == null) {
-                    StartupLoadingScreen()
+                    StartupLoadingScreen {
+                        viewModel.finishStartup(FirebaseAuth.getInstance().currentUser != null)
+                    }
                 } else {
+                    LaunchedEffect(Unit) {
+                        // Present consent after startup and before requesting ads.
+                        val app = application as MinesApplication
+                        app.adConsentManager.gatherConsent(this@MainActivity) {
+                            app.initializeMobileAds()
+                        }
+                    }
                     key(resumeSavedAccount) {
                         MinesweeperApp(viewModel = viewModel, resumeSavedAccount = resumeSavedAccount)
                     }
@@ -1415,12 +1415,20 @@ fun MinesweeperApp(
             val gameFinished = gameState?.status == GameStatus.WON || gameState?.status == GameStatus.LOST
             val hasUnclaimedWinAd = shouldPreloadWinAd && !winAdBonusClaimed && winBonusAdEligible
             val ratingOwner = ratingPromptOwner
-            if (ratingOwner != null && !showHeartsDialog && !luckSpinOpen && celebrationEvents.isEmpty() &&
-                (screen is Screen.Home || (screen is Screen.Game && gameFinished && !hasUnclaimedWinAd))
-            ) {
+            val canShowRating = !showHeartsDialog && !luckSpinOpen && celebrationEvents.isEmpty() &&
+                    (screen is Screen.Home || (screen is Screen.Game && gameFinished && !hasUnclaimedWinAd))
+            var showingRatingFor by rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(ratingOwner, canShowRating) {
+                if (showingRatingFor != ratingOwner) {
+                    showingRatingFor = ratingOwner.takeIf { canShowRating }
+                }
+            }
+
+            if (ratingOwner != null && showingRatingFor == ratingOwner) {
                 val remindLater = { viewModel.respondToRatingPrompt(ratingOwner, remindLater = true) }
                 AlertDialog(
-                    onDismissRequest = remindLater,
+                    onDismissRequest = {},
+                    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
                     title = { Text(stringResource(R.string.rate_app_title)) },
                     text = { Text(stringResource(R.string.rate_app_message)) },
                     confirmButton = {
