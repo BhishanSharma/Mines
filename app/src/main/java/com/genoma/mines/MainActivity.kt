@@ -7,8 +7,8 @@ import com.genoma.mines.home.ui.LuckSpinDialog
 import com.genoma.mines.core.economy.AdEligibility
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import android.os.Build
+import android.provider.Settings
 import com.genoma.mines.presentation.ui.StartupLoadingScreen
 import kotlinx.coroutines.delay
 import android.os.Bundle
@@ -203,28 +203,20 @@ class MainActivity : ComponentActivity() {
                 ?.style?.themeVariant ?: MinesThemeVariant.CLASSIC_TEAL
 
             MinesTheme(darkTheme = darkTheme, themeVariant = themeVariant) {
-                val startupOnline by viewModel.startupOnline.collectAsState()
-                var showOfflineMessage by remember { mutableStateOf(false) }
-
+                val resumeAccount by viewModel.resumeAccountOnLaunch.collectAsState()
                 LaunchedEffect(Unit) {
-                    if (viewModel.startupOnline.value == null) {
-                        // Give Android a moment to validate the active network on launch.
-                        delay(600)
-                        val connectivity = getSystemService(ConnectivityManager::class.java)
-                        val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
-                        val isOnline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-                        showOfflineMessage = !isOnline
-                        if (showOfflineMessage) delay(1_200)
-                        viewModel.finishStartup(isOnline)
+                    if (viewModel.resumeAccountOnLaunch.value == null) {
+                        delay(850)
+                        viewModel.finishStartup(FirebaseAuth.getInstance().currentUser != null)
                     }
                 }
 
-                val isOnline = startupOnline
-                if (isOnline == null) {
-                    StartupLoadingScreen(isOffline = showOfflineMessage)
+                val resumeSavedAccount = resumeAccount
+                if (resumeSavedAccount == null) {
+                    StartupLoadingScreen()
                 } else {
-                    key(isOnline) {
-                        MinesweeperApp(viewModel = viewModel, isOffline = !isOnline)
+                    key(resumeSavedAccount) {
+                        MinesweeperApp(viewModel = viewModel, resumeSavedAccount = resumeSavedAccount)
                     }
                 }
             }
@@ -235,7 +227,10 @@ class MainActivity : ComponentActivity() {
     // was earned offline. Same default key as `viewModel()` in setContent.
     override fun onStart() {
         super.onStart()
-        ViewModelProvider(this)[MinesweeperViewModel::class.java].retryPendingSettlements()
+        ViewModelProvider(this)[MinesweeperViewModel::class.java].apply {
+            refreshConnectivity()
+            retryPendingSettlements()
+        }
     }
 
     // Stop the clock when the app goes to the background. Same default
@@ -249,8 +244,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MinesweeperApp(
     viewModel: MinesweeperViewModel,
-    isOffline: Boolean
+    resumeSavedAccount: Boolean
 ) {
+    val internetAvailable by viewModel.internetAvailable.collectAsState()
+    val isOffline = !internetAvailable
+    val usingAccount by viewModel.usingAccount.collectAsState()
+    var signingIn by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val activity = context as ComponentActivity
     val app = context.applicationContext as MinesApplication
@@ -296,7 +295,7 @@ fun MinesweeperApp(
 
     val savedProfile by sessionStore.userProfile.collectAsState(initial = null)
     val userProfile = savedProfile?.takeIf {
-        !isOffline && it.id == FirebaseAuth.getInstance().currentUser?.uid
+        usingAccount && it.id == FirebaseAuth.getInstance().currentUser?.uid
     }
 
     /**
@@ -382,8 +381,10 @@ fun MinesweeperApp(
     )
 
     var screen by rememberSaveable(stateSaver = ScreenSaver) {
-        val hasAccount = FirebaseAuth.getInstance().currentUser != null
-        mutableStateOf<Screen>(if (isOffline || hasAccount) Screen.Home else Screen.Login)
+        mutableStateOf<Screen>(if (resumeSavedAccount) Screen.Home else Screen.Login)
+    }
+    LaunchedEffect(Unit) {
+        if (!viewModel.hasEnteredPlay) screen = Screen.Login
     }
 
     // True while Settings / How to Play was opened from an unfinished game,
@@ -757,77 +758,121 @@ fun MinesweeperApp(
 
 
                 is Screen.Login -> {
-
+                    val hasSavedAccount = FirebaseAuth.getInstance().currentUser != null
+                    val accountAction = when {
+                        isOffline -> stringResource(R.string.startup_connect_internet)
+                        hasSavedAccount -> stringResource(R.string.startup_continue_saved)
+                        else -> null
+                    }
+                    val accountHint = when {
+                        isOffline && hasSavedAccount -> stringResource(R.string.startup_saved_offline)
+                        isOffline -> stringResource(R.string.startup_signin_offline)
+                        hasSavedAccount -> stringResource(R.string.startup_saved_online)
+                        else -> null
+                    }
                     LoginScreen(
-                        onGoogleSignInClick = {
+                        accountActionLabel = accountAction,
+                        accountHint = accountHint,
+                        actionsEnabled = !signingIn,
+                        onGoogleSignInClick = activateAccount@{
+                            if (signingIn) return@activateAccount
+                            if (!viewModel.refreshConnectivity()) {
+                                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                                } else {
+                                    Settings.ACTION_WIFI_SETTINGS
+                                }
+                                try {
+                                    activity.startActivity(Intent(action))
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(context, R.string.startup_signin_offline, Toast.LENGTH_SHORT).show()
+                                }
+                                return@activateAccount
+                            }
+                            if (FirebaseAuth.getInstance().currentUser != null) {
+                                viewModel.goBackToHome()
+                                viewModel.enterPlay(useAccount = true)
+                                screen = Screen.Home
+                                return@activateAccount
+                            }
+                            signingIn = true
 
                             scope.launch {
+                                try {
 
-                                val result = authManager.signIn(
-                                    webClientId = webClientId,
-                                    activity = activity
-                                )
+                                    val result = authManager.signIn(
+                                        webClientId = webClientId,
+                                        activity = activity
+                                    )
 
-                                when (result) {
+                                    when (result) {
 
-                                    is GoogleSignInResult.Success -> {
+                                        is GoogleSignInResult.Success -> {
 
-                                        try {
-                                            // Set the account up first. Only once that
-                                            // worked is the person treated as signed in,
-                                            // so an offline or denied request can't leave
-                                            // a half-signed-in session (or crash the app).
-                                            val isFirstTimeAccount =
-                                                firestoreRepository.ensureUserDocument(
-                                                    uid = result.profile.id,
-                                                    name = result.profile.displayName,
-                                                    email = result.profile.email,
-                                                    photoUrl = result.profile.photoUrl
-                                                )
+                                            try {
+                                                // Set the account up first. Only once that
+                                                // worked is the person treated as signed in,
+                                                // so an offline or denied request can't leave
+                                                // a half-signed-in session (or crash the app).
+                                                val isFirstTimeAccount =
+                                                    firestoreRepository.ensureUserDocument(
+                                                        uid = result.profile.id,
+                                                        name = result.profile.displayName,
+                                                        email = result.profile.email,
+                                                        photoUrl = result.profile.photoUrl
+                                                    )
 
-                                            // Guest progress is uploaded by the effect above
-                                            // as soon as the profile is saved, and retried
-                                            // on later launches if anything fails.
-                                            if (isFirstTimeAccount) {
-                                                sessionStore.markMigrationPending(
-                                                    result.profile.id
-                                                )
+                                                // Guest progress is uploaded by the effect above
+                                                // as soon as the profile is saved, and retried
+                                                // on later launches if anything fails.
+                                                if (isFirstTimeAccount) {
+                                                    sessionStore.markMigrationPending(
+                                                        result.profile.id
+                                                    )
+                                                }
+
+                                                sessionStore.save(result.profile)
+                                                viewModel.goBackToHome()
+                                                viewModel.enterPlay(useAccount = true)
+                                                screen = Screen.Home
+
+                                            } catch (e: Exception) {
+                                                runCatching { authManager.signOut() }
+                                                sessionStore.clear()
+
+                                                Toast.makeText(
+                                                    context,
+                                                    "Couldn't finish signing in. " +
+                                                            "Check your connection and try again.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
                                             }
+                                        }
 
-                                            sessionStore.save(result.profile)
-                                            screen = Screen.Home
-
-                                        } catch (e: Exception) {
-                                            runCatching { authManager.signOut() }
-                                            sessionStore.clear()
+                                        is GoogleSignInResult.Failure -> {
 
                                             Toast.makeText(
                                                 context,
-                                                "Couldn't finish signing in. " +
-                                                        "Check your connection and try again.",
+                                                result.message,
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         }
-                                    }
 
-                                    is GoogleSignInResult.Failure -> {
-
-                                        Toast.makeText(
-                                            context,
-                                            result.message,
-                                            Toast.LENGTH_LONG
-                                        ).show()
+                                        GoogleSignInResult.Cancelled -> {
+                                            // User cancelled sign-in.
+                                        }
                                     }
-
-                                    GoogleSignInResult.Cancelled -> {
-                                        // User cancelled sign-in.
-                                    }
+                                } finally {
+                                    signingIn = false
                                 }
                             }
                         },
 
                         onGuestClick = {
-                            screen = Screen.Home
+                            if (!signingIn) {
+                                viewModel.enterPlay(useAccount = false)
+                                screen = Screen.Home
+                            }
                         }
                     )
                 }
@@ -920,19 +965,14 @@ fun MinesweeperApp(
                             scope.launch {
 
                                 authManager.signOut()
+                                viewModel.enterPlay(useAccount = false)
                                 sessionStore.clear()
 
                                 screen = Screen.Login
                             }
                         },
 
-                        onSignInClick = {
-                            if (isOffline) {
-                                Toast.makeText(context, R.string.startup_guest_sign_in, Toast.LENGTH_SHORT).show()
-                            } else {
-                                screen = Screen.Login
-                            }
-                        },
+                        onSignInClick = { screen = Screen.Login },
 
                         onDeleteAccount = {
 
@@ -980,6 +1020,7 @@ fun MinesweeperApp(
                                             guestGameRepository.clearHistory()
                                             sessionStore.clearMigrationPending()
                                             sessionStore.clear()
+                                            viewModel.enterPlay(useAccount = false)
 
                                             userStatistics = UserStatistics.EMPTY
                                             gameHistory = emptyList()

@@ -60,7 +60,10 @@ import com.genoma.mines.core.ui.components.ScreenSurface
 @Composable
 fun LoginScreen(
     onGoogleSignInClick: () -> Unit,
-    onGuestClick: () -> Unit
+    onGuestClick: () -> Unit,
+    accountActionLabel: String? = null,
+    accountHint: String? = null,
+    actionsEnabled: Boolean = true
 ) {
     val isOcean = LocalMinesThemeVariant.current == MinesThemeVariant.DEEP_OCEAN
 
@@ -135,17 +138,27 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(48.dp))
 
-                GoogleSignInButton(
-                    onClick = onGoogleSignInClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 360.dp)
-                )
+                val accountButtonModifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
+                if (accountActionLabel == null) {
+                    GoogleSignInButton(
+                        onClick = onGoogleSignInClick,
+                        modifier = accountButtonModifier,
+                        enabled = actionsEnabled
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = onGoogleSignInClick,
+                        modifier = accountButtonModifier.heightIn(min = 48.dp),
+                        enabled = actionsEnabled
+                    ) {
+                        Text(accountActionLabel)
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Sign in to save your progress across devices.",
+                    text = accountHint ?: "Sign in to save your progress across devices.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -153,9 +166,9 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                TextButton(onClick = onGuestClick) {
+                TextButton(onClick = onGuestClick, enabled = actionsEnabled) {
                     Text(
-                        text = "Continue as guest",
+                        text = "Play as guest",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -182,7 +195,8 @@ fun LoginScreen(
 @Composable
 private fun GoogleSignInButton(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val container = if (isDark) Color(0xFF131314) else Color.White
@@ -192,6 +206,7 @@ private fun GoogleSignInButton(
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
+        enabled = enabled,
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, outline),
         colors = ButtonDefaults.outlinedButtonColors(

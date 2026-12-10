@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -133,14 +134,36 @@ class MinesweeperViewModel(
     private val settings = SettingsDataStore(application)
 
     private val sessionManager = SessionManager(accountAccessInitiallyEnabled = false)
-    private val _startupOnline = MutableStateFlow<Boolean?>(null)
-    val startupOnline: StateFlow<Boolean?> = _startupOnline.asStateFlow()
+    private val _resumeAccountOnLaunch = MutableStateFlow<Boolean?>(null)
+    val resumeAccountOnLaunch = _resumeAccountOnLaunch.asStateFlow()
+    private val _usingAccount = MutableStateFlow(false)
+    val usingAccount = _usingAccount.asStateFlow()
+    private val _internetAvailable = MutableStateFlow(false)
+    val internetAvailable = _internetAvailable.asStateFlow()
+    var hasEnteredPlay = false
+        private set
 
-    fun finishStartup(isOnline: Boolean) {
-        if (_startupOnline.value != null) return
-        if (isOnline) sessionManager.enableAccountAccess()
-        _startupOnline.value = isOnline
+    fun refreshConnectivity(): Boolean {
+        val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        val capabilities = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        _internetAvailable.value = validated
+        return validated
     }
+
+    fun finishStartup(hasSavedAccount: Boolean) {
+        if (_resumeAccountOnLaunch.value != null) return
+        val resume = refreshConnectivity() && hasSavedAccount
+        if (resume) enterPlay(useAccount = true)
+        _resumeAccountOnLaunch.value = resume
+    }
+
+    fun enterPlay(useAccount: Boolean) {
+        sessionManager.setAccountAccessEnabled(useAccount)
+        _usingAccount.value = useAccount
+        hasEnteredPlay = true
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val ratingPromptOwner: StateFlow<String?> = sessionManager.sessionFlow.flatMapLatest { session ->
         val owner = when (session) {
@@ -445,8 +468,15 @@ class MinesweeperViewModel(
             ?: return
 
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                retryPendingSettlements()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val reconnected = validated && !_internetAvailable.value
+                _internetAvailable.value = validated
+                if (reconnected) retryPendingSettlements()
+            }
+
+            override fun onLost(network: Network) {
+                _internetAvailable.value = false
             }
         }
 

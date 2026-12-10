@@ -13,8 +13,8 @@ class SessionManager(
 ) {
     private val accountAccessEnabled = MutableStateFlow(accountAccessInitiallyEnabled)
 
-    fun enableAccountAccess() {
-        accountAccessEnabled.value = true
+    fun setAccountAccessEnabled(enabled: Boolean) {
+        accountAccessEnabled.value = enabled
     }
 
 
