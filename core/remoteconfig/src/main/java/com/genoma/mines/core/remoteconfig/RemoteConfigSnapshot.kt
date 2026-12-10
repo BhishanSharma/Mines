@@ -38,6 +38,7 @@ data class RemoteConfigSnapshot(
 
     // Rewarded ad that recovers one Life from the Hearts dialog (Stage 3D).
     val lifeRecoveryAdEnabled: Boolean = false,
+    val lifeRegenIntervalMinutes: Int = 10,
 
     // Rewarded-ad frequency caps and cooldowns (Stage 3G).
     val winBonusAdDailyCap: Int = 10,
@@ -55,6 +56,9 @@ data class RemoteConfigSnapshot(
     val newThemeEnabled: Boolean = false,
     val luckAdsFeatureEnabled: Boolean = false
 ) {
+    val lifeRegenIntervalMillis: Long
+        get() = lifeRegenIntervalMinutes * 60_000L
+
     /** Both flags must be enabled before Luck Ads can be offered. */
     val isLuckAdsAvailable: Boolean
         get() = luckAdsFeatureEnabled && luckAdEnabled

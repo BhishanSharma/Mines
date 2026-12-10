@@ -88,6 +88,15 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun `life regeneration interval defaults to ten minutes and is bounded`() {
+        val key = Keys.LIFE_REGEN_INTERVAL_MINUTES
+        assertEquals(600_000L, parse().snapshot.lifeRegenIntervalMillis)
+        assertEquals(900_000L, parse(key to "15").snapshot.lifeRegenIntervalMillis)
+        assertEquals(1, parse(key to "0").snapshot.lifeRegenIntervalMinutes)
+        assertEquals(1_440, parse(key to "2000").snapshot.lifeRegenIntervalMinutes)
+    }
+
+    @Test
     fun `decimal strings for integer parameters are accepted`() {
         assertEquals(40, parse(Keys.MEDIUM_WIN_REWARD to "40.0").snapshot.mediumWinReward)
     }

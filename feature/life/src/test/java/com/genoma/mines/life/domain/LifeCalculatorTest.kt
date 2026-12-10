@@ -9,7 +9,7 @@ import org.junit.Test
 
 class LifeCalculatorTest {
 
-    private val hour = REGEN_INTERVAL_MILLIS
+    private val interval = REGEN_INTERVAL_MILLIS
     private val t0 = 1_000_000_000L
 
     @Test
@@ -26,42 +26,53 @@ class LifeCalculatorTest {
         val updated = LifeCalculator.consume(LifeSnapshot.FULL, t0)!!
 
         assertEquals(LifeSnapshot(MAX_HEARTS - 1, t0), updated)
-        assertEquals(t0 + hour, LifeCalculator.status(updated, t0).nextHeartAtMillis)
+        assertEquals(t0 + interval, LifeCalculator.status(updated, t0).nextHeartAtMillis)
     }
 
     @Test
     fun `consuming below full keeps the existing regen clock`() {
         val snapshot = LifeSnapshot(3, t0)
 
-        val updated = LifeCalculator.consume(snapshot, t0 + 20 * 60 * 1000)!!
+        val updated = LifeCalculator.consume(snapshot, t0 + interval / 2)!!
 
         assertEquals(LifeSnapshot(2, t0), updated)
     }
 
     @Test
     fun `consuming with zero hearts is refused`() {
-        assertNull(LifeCalculator.consume(LifeSnapshot(0, t0), t0 + hour - 1))
+        assertNull(LifeCalculator.consume(LifeSnapshot(0, t0), t0 + interval - 1))
     }
 
     @Test
-    fun `a heart regenerates once a full hour has passed`() {
+    fun `a heart regenerates once a full interval has passed`() {
         val snapshot = LifeSnapshot(0, t0)
 
-        assertEquals(0, LifeCalculator.status(snapshot, t0 + hour - 1).hearts)
-        assertEquals(1, LifeCalculator.status(snapshot, t0 + hour).hearts)
-        assertEquals(t0 + 2 * hour, LifeCalculator.status(snapshot, t0 + hour).nextHeartAtMillis)
+        assertEquals(0, LifeCalculator.status(snapshot, t0 + interval - 1).hearts)
+        assertEquals(1, LifeCalculator.status(snapshot, t0 + interval).hearts)
+        assertEquals(t0 + 2 * interval, LifeCalculator.status(snapshot, t0 + interval).nextHeartAtMillis)
     }
 
     @Test
     fun `partial progress toward the next heart is kept after regenerating`() {
-        val normalized = LifeCalculator.normalize(LifeSnapshot(1, t0), t0 + 2 * hour + 5_000)
+        val normalized = LifeCalculator.normalize(LifeSnapshot(1, t0), t0 + 2 * interval + 5_000)
 
-        assertEquals(LifeSnapshot(3, t0 + 2 * hour), normalized)
+        assertEquals(LifeSnapshot(3, t0 + 2 * interval), normalized)
+    }
+
+    @Test
+    fun `configured interval controls both heart count and liquid progress`() {
+        val snapshot = LifeSnapshot(1, t0)
+        val configuredInterval = 2 * 60_000L
+        val status = LifeCalculator.status(snapshot, t0 + 3 * 60_000L, configuredInterval)
+
+        assertEquals(2, status.hearts)
+        assertEquals(t0 + 4 * 60_000L, status.nextHeartAtMillis)
+        assertEquals(0.5f, status.nextHeartProgress, 0.001f)
     }
 
     @Test
     fun `regeneration caps at max hearts`() {
-        val status = LifeCalculator.status(LifeSnapshot(1, t0), t0 + 100 * hour)
+        val status = LifeCalculator.status(LifeSnapshot(1, t0), t0 + 100 * interval)
 
         assertEquals(MAX_HEARTS, status.hearts)
         assertNull(status.nextHeartAtMillis)
@@ -69,14 +80,14 @@ class LifeCalculatorTest {
 
     @Test
     fun `a heart regenerated just in time can be consumed`() {
-        val updated = LifeCalculator.consume(LifeSnapshot(0, t0), t0 + hour)
+        val updated = LifeCalculator.consume(LifeSnapshot(0, t0), t0 + interval)
 
-        assertEquals(LifeSnapshot(0, t0 + hour), updated)
+        assertEquals(LifeSnapshot(0, t0 + interval), updated)
     }
 
     @Test
     fun `refund adds one heart without resetting the regen clock`() {
-        val updated = LifeCalculator.refund(LifeSnapshot(2, t0), t0 + 10 * 60 * 1000)
+        val updated = LifeCalculator.refund(LifeSnapshot(2, t0), t0 + interval / 2)
 
         assertEquals(LifeSnapshot(3, t0), updated)
     }
@@ -105,12 +116,12 @@ class LifeCalculatorTest {
 
     @Test
     fun `clock moved backwards does not produce hearts or a far future countdown`() {
-        val snapshot = LifeSnapshot(2, t0 + 10 * hour)
+        val snapshot = LifeSnapshot(2, t0 + 10 * interval)
 
         val status = LifeCalculator.status(snapshot, t0)
 
         assertEquals(2, status.hearts)
-        assertEquals(t0 + hour, status.nextHeartAtMillis)
+        assertEquals(t0 + interval, status.nextHeartAtMillis)
     }
 
     @Test
@@ -142,12 +153,12 @@ class LifeCalculatorTest {
 
     @Test
     fun `applyChange keeps natural regeneration progress`() {
-        // 2 hearts, anchor 30 minutes ago: recovering a heart must not reset the regen clock.
-        val snapshot = LifeSnapshot(2, t0 - 30 * 60_000L)
+        // Recovering a heart must preserve progress toward the following heart.
+        val snapshot = LifeSnapshot(2, t0 - interval / 2)
         val after = LifeCalculator.applyChange(snapshot, t0, lifeDebit = 0, lifeCredit = 1)
         val status = LifeCalculator.status(after, t0)
 
         assertEquals(3, status.hearts)
-        assertEquals(t0 + 30 * 60_000L, status.nextHeartAtMillis)
+        assertEquals(t0 + interval / 2, status.nextHeartAtMillis)
     }
 }

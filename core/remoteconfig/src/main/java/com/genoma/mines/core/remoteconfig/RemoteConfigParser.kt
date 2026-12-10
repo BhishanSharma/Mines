@@ -53,6 +53,7 @@ object RemoteConfigParser {
         const val LUCK_AD_PRIZES = "luck_ad_prizes"
 
         const val LIFE_RECOVERY_AD_ENABLED = "life_recovery_ad_enabled"
+        const val LIFE_REGEN_INTERVAL_MINUTES = "life_regen_interval_minutes"
 
         const val WIN_BONUS_AD_DAILY_CAP = "win_bonus_ad_daily_cap"
         const val LIFE_RECOVERY_AD_DAILY_CAP = "life_recovery_ad_daily_cap"
@@ -82,6 +83,7 @@ object RemoteConfigParser {
         val PROBABILITY = 0.0..100.0
         val DAILY_CAP = 0..100
         val COOLDOWN_MINUTES = 0..1_440
+        val LIFE_REGEN_INTERVAL = 1..1_440
         const val MAX_MESSAGE_LENGTH = 300
         const val MAX_BANNER_LENGTH = 140
         const val MAX_ITEM_ID_LENGTH = 64
@@ -110,6 +112,7 @@ object RemoteConfigParser {
         Keys.LUCK_AD_NO_REWARD_PROBABILITY to D.luckAdNoRewardProbability,
         Keys.LUCK_AD_PRIZES to D.luckAdPrizesJson,
         Keys.LIFE_RECOVERY_AD_ENABLED to D.lifeRecoveryAdEnabled,
+        Keys.LIFE_REGEN_INTERVAL_MINUTES to D.lifeRegenIntervalMinutes.toLong(),
         Keys.WIN_BONUS_AD_DAILY_CAP to D.winBonusAdDailyCap.toLong(),
         Keys.LIFE_RECOVERY_AD_DAILY_CAP to D.lifeRecoveryAdDailyCap.toLong(),
         Keys.LIFE_RECOVERY_AD_COOLDOWN_MINUTES to D.lifeRecoveryAdCooldownMinutes.toLong(),
@@ -196,6 +199,11 @@ object RemoteConfigParser {
                 D.lifeRecoveryAdEnabled
             ),
 
+            lifeRegenIntervalMinutes = reader.int(
+                Keys.LIFE_REGEN_INTERVAL_MINUTES,
+                D.lifeRegenIntervalMinutes,
+                Ranges.LIFE_REGEN_INTERVAL
+            ),
             winBonusAdDailyCap = reader.int(
                 Keys.WIN_BONUS_AD_DAILY_CAP,
                 D.winBonusAdDailyCap,

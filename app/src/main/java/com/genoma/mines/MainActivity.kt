@@ -483,7 +483,7 @@ fun MinesweeperApp(
     val equippedCellSkinId by viewModel.equippedCellSkinId.collectAsState()
     val themeVariant = StoreCatalog.boardThemeById(equippedBoardThemeId)?.style?.themeVariant ?: MinesThemeVariant.CLASSIC_TEAL
     val lifeSnapshot by viewModel.lifeSnapshot.collectAsState()
-    val lifeStatus = rememberLifeStatus(lifeSnapshot)
+    val lifeStatus = rememberLifeStatus(lifeSnapshot, remoteConfig.lifeRegenIntervalMillis)
     val showHeartsDialog by viewModel.showHeartsDialog.collectAsState()
     val isRefillingHearts by viewModel.isRefillingHearts.collectAsState()
     val recoveryAdUi = lifeRecoveryAd?.let { eligibility ->

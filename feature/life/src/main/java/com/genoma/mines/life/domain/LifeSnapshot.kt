@@ -5,7 +5,7 @@ package com.genoma.mines.life.domain
  *
  * [storedHearts] is the count at the time of the last write, *before* any
  * time-based regeneration since then. [regenAnchorMillis] is the moment the
- * current regen hour started counting; it's meaningless while hearts are full.
+ * current regeneration interval started; it's meaningless while hearts are full.
  * Always read it through [LifeCalculator] rather than using it directly.
  */
 data class LifeSnapshot(
@@ -23,7 +23,10 @@ data class LifeStatus(
     val hearts: Int,
     val maxHearts: Int,
     /** When the next free heart lands, or null while hearts are full. */
-    val nextHeartAtMillis: Long?
+    val nextHeartAtMillis: Long?,
+    /** Fraction of the current regeneration interval that has elapsed. */
+    val nextHeartProgress: Float = 0f,
+    val regenIntervalMillis: Long = LifeRules.REGEN_INTERVAL_MILLIS
 ) {
     val isFull: Boolean
         get() = hearts >= maxHearts

@@ -11,37 +11,52 @@ import com.genoma.mines.life.domain.LifeRules.REGEN_INTERVAL_MILLIS
 object LifeCalculator {
 
     /** Applies regeneration up to [nowMillis] and returns the equivalent snapshot. */
-    fun normalize(snapshot: LifeSnapshot, nowMillis: Long): LifeSnapshot {
+    fun normalize(
+        snapshot: LifeSnapshot,
+        nowMillis: Long,
+        intervalMillis: Long = REGEN_INTERVAL_MILLIS
+    ): LifeSnapshot {
         val stored = snapshot.storedHearts.coerceIn(0, MAX_HEARTS)
         if (stored >= MAX_HEARTS) return LifeSnapshot(MAX_HEARTS, nowMillis)
 
         // A device clock set backwards shouldn't freeze regen for the gap,
         // so a future anchor is pulled back to now.
         val anchor = minOf(snapshot.regenAnchorMillis, nowMillis)
-        val gained = (nowMillis - anchor) / REGEN_INTERVAL_MILLIS
+        val gained = (nowMillis - anchor) / intervalMillis
         val hearts = stored + gained
 
         return if (hearts >= MAX_HEARTS) {
             LifeSnapshot(MAX_HEARTS, nowMillis)
         } else {
-            LifeSnapshot(hearts.toInt(), anchor + gained * REGEN_INTERVAL_MILLIS)
+            LifeSnapshot(hearts.toInt(), anchor + gained * intervalMillis)
         }
     }
 
-    fun status(snapshot: LifeSnapshot, nowMillis: Long): LifeStatus {
-        val normalized = normalize(snapshot, nowMillis)
+    fun status(
+        snapshot: LifeSnapshot,
+        nowMillis: Long,
+        intervalMillis: Long = REGEN_INTERVAL_MILLIS
+    ): LifeStatus {
+        val normalized = normalize(snapshot, nowMillis, intervalMillis)
         val isFull = normalized.storedHearts >= MAX_HEARTS
 
         return LifeStatus(
             hearts = normalized.storedHearts,
             maxHearts = MAX_HEARTS,
-            nextHeartAtMillis = if (isFull) null else normalized.regenAnchorMillis + REGEN_INTERVAL_MILLIS
+            nextHeartAtMillis = if (isFull) null else normalized.regenAnchorMillis + intervalMillis,
+            nextHeartProgress = if (isFull) 0f else
+                (nowMillis - normalized.regenAnchorMillis).toFloat() / intervalMillis,
+            regenIntervalMillis = intervalMillis
         )
     }
 
     /** Spends one heart, or returns null when there are none left. */
-    fun consume(snapshot: LifeSnapshot, nowMillis: Long): LifeSnapshot? {
-        val normalized = normalize(snapshot, nowMillis)
+    fun consume(
+        snapshot: LifeSnapshot,
+        nowMillis: Long,
+        intervalMillis: Long = REGEN_INTERVAL_MILLIS
+    ): LifeSnapshot? {
+        val normalized = normalize(snapshot, nowMillis, intervalMillis)
 
         return when {
             normalized.storedHearts <= 0 -> null
@@ -52,8 +67,12 @@ object LifeCalculator {
     }
 
     /** Gives one heart back (a won game), capped at [MAX_HEARTS]. */
-    fun refund(snapshot: LifeSnapshot, nowMillis: Long): LifeSnapshot {
-        val normalized = normalize(snapshot, nowMillis)
+    fun refund(
+        snapshot: LifeSnapshot,
+        nowMillis: Long,
+        intervalMillis: Long = REGEN_INTERVAL_MILLIS
+    ): LifeSnapshot {
+        val normalized = normalize(snapshot, nowMillis, intervalMillis)
         val hearts = normalized.storedHearts + 1
 
         return if (hearts >= MAX_HEARTS) {
@@ -75,11 +94,12 @@ object LifeCalculator {
         snapshot: LifeSnapshot,
         nowMillis: Long,
         lifeDebit: Int,
-        lifeCredit: Int
+        lifeCredit: Int,
+        intervalMillis: Long = REGEN_INTERVAL_MILLIS
     ): LifeSnapshot {
-        var current = normalize(snapshot, nowMillis)
-        repeat(lifeDebit.coerceAtLeast(0)) { current = consume(current, nowMillis) ?: current }
-        repeat(lifeCredit.coerceAtLeast(0)) { current = refund(current, nowMillis) }
+        var current = normalize(snapshot, nowMillis, intervalMillis)
+        repeat(lifeDebit.coerceAtLeast(0)) { current = consume(current, nowMillis, intervalMillis) ?: current }
+        repeat(lifeCredit.coerceAtLeast(0)) { current = refund(current, nowMillis, intervalMillis) }
         return current
     }
 }

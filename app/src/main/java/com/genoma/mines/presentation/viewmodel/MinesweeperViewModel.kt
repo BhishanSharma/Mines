@@ -208,7 +208,8 @@ class MinesweeperViewModel(
     private var gameResultSaved = false
 
     private val guestWallet = CoinWalletDataStore(application)
-    private val guestLife = LifeDataStore(application)
+    private val regenIntervalMillis: () -> Long = { remoteConfig.lifeRegenIntervalMillis }
+    private val guestLife = LifeDataStore(application, regenIntervalMillis = regenIntervalMillis)
 
     private val wallet: WalletRepository = WalletRepositoryImpl(
         sessionManager = sessionManager,
@@ -219,7 +220,7 @@ class MinesweeperViewModel(
     private val lives: LifeRepository = LifeRepositoryImpl(
         sessionManager = sessionManager,
         guestLife = guestLife,
-        firestoreLife = FirestoreLifeRepository()
+        firestoreLife = FirestoreLifeRepository(regenIntervalMillis = regenIntervalMillis)
     )
 
     /** Applies game results and rewards exactly once, retrying when offline. */
@@ -228,7 +229,7 @@ class MinesweeperViewModel(
         queue = PendingSettlementStore(application),
         guestWallet = guestWallet,
         guestLife = guestLife,
-        firestoreSettlements = FirestoreSettlementRepository()
+        firestoreSettlements = FirestoreSettlementRepository(regenIntervalMillis = regenIntervalMillis)
     )
 
     /** Charges and grants cosmetics together, exactly once. */
@@ -242,7 +243,8 @@ class MinesweeperViewModel(
     private val heartRefills = HeartRefillService(
         sessionManager = sessionManager,
         guestWallet = guestWallet,
-        guestLife = guestLife
+        guestLife = guestLife,
+        regenIntervalMillis = regenIntervalMillis
     )
 
     private val _isPurchasing = MutableStateFlow(false)
@@ -386,7 +388,7 @@ class MinesweeperViewModel(
         combine(adEligibility, remoteConfigFlow, _lifeSnapshot, clockTicks) { eligibility, config, life, now ->
             when {
                 !config.lifeRecoveryAdEnabled -> null
-                LifeCalculator.status(life, now).isFull -> null
+                LifeCalculator.status(life, now, config.lifeRegenIntervalMillis).isFull -> null
                 else -> eligibility[RewardedAdPlacement.LIFE_RECOVERY] ?: AdEligibility.Eligible
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

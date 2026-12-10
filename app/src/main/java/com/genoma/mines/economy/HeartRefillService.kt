@@ -34,7 +34,8 @@ class HeartRefillService(
     private val guestWallet: CoinWalletDataStore,
     private val guestLife: LifeDataStore,
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val regenIntervalMillis: () -> Long = { LifeRules.REGEN_INTERVAL_MILLIS }
 ) {
 
     suspend fun refill(): HeartRefillResult =
@@ -80,7 +81,9 @@ class HeartRefillService(
         return firestore.runTransaction { transaction ->
             val snapshot = transaction.get(userDoc)
             val now = clock()
-            val status = LifeCalculator.status(FirestoreLifeRepository.lifeSnapshotOf(snapshot), now)
+            val status = LifeCalculator.status(
+                FirestoreLifeRepository.lifeSnapshotOf(snapshot), now, regenIntervalMillis()
+            )
 
             if (status.isFull) return@runTransaction HeartRefillResult.AlreadyFull
 

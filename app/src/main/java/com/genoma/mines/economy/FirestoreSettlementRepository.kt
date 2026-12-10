@@ -5,6 +5,7 @@ import com.genoma.mines.core.economy.PendingSettlement
 import com.genoma.mines.core.economy.WalletTransaction
 import com.genoma.mines.life.data.remote.FirestoreLifeRepository
 import com.genoma.mines.life.domain.LifeCalculator
+import com.genoma.mines.life.domain.LifeRules
 import com.genoma.mines.wallet.data.remote.WalletTransactionDocs
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -20,7 +21,8 @@ import kotlinx.coroutines.tasks.await
  */
 class FirestoreSettlementRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val regenIntervalMillis: () -> Long = { LifeRules.REGEN_INTERVAL_MILLIS }
 ) {
 
     /** Returns true when applied now, false when it had already been applied. */
@@ -47,7 +49,8 @@ class FirestoreSettlementRepository(
                     snapshot = FirestoreLifeRepository.lifeSnapshotOf(snapshot),
                     nowMillis = clock(),
                     lifeDebit = plan.lifeDebit,
-                    lifeCredit = plan.lifeCredit
+                    lifeCredit = plan.lifeCredit,
+                    intervalMillis = regenIntervalMillis()
                 )
                 updates += FirestoreLifeRepository.fieldsOf(lifeAfter)
             }

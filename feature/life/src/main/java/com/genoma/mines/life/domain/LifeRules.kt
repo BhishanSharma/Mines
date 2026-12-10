@@ -8,7 +8,7 @@ object LifeRules {
     const val DIAMONDS_PER_HEART = 5
 
     /** One heart regenerates for free after this long, up to [MAX_HEARTS]. */
-    const val REGEN_INTERVAL_MILLIS = 60L * 60 * 1000
+    const val REGEN_INTERVAL_MILLIS = 10 * 60_000L
 
     /**
      * Gems to top [currentHearts] back up to [MAX_HEARTS]: only the hearts that

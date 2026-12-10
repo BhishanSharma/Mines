@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.genoma.mines.life.domain.LifeCalculator
+import com.genoma.mines.life.domain.LifeRules
 import com.genoma.mines.life.domain.LifeSnapshot
 import com.genoma.mines.life.domain.LifeStatus
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,8 @@ private val Context.lifeDataStore by preferencesDataStore(name = "life")
 /** Guest hearts, stored on-device. */
 class LifeDataStore(
     private val context: Context,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val regenIntervalMillis: () -> Long = { LifeRules.REGEN_INTERVAL_MILLIS }
 ) : LifeRepository {
 
     private companion object {
@@ -33,13 +35,13 @@ class LifeDataStore(
         context.lifeDataStore.data.map { it.toSnapshot() }
 
     override suspend fun getStatus(): LifeStatus =
-        LifeCalculator.status(lifeSnapshot.first(), clock())
+        LifeCalculator.status(lifeSnapshot.first(), clock(), regenIntervalMillis())
 
     override suspend fun consumeHeart(): Boolean {
         var consumed = false
 
         context.lifeDataStore.edit { prefs ->
-            val updated = LifeCalculator.consume(prefs.toSnapshot(), clock()) ?: return@edit
+            val updated = LifeCalculator.consume(prefs.toSnapshot(), clock(), regenIntervalMillis()) ?: return@edit
             prefs.write(updated)
             consumed = true
         }
@@ -49,7 +51,7 @@ class LifeDataStore(
 
     override suspend fun refundHeart() {
         context.lifeDataStore.edit { prefs ->
-            prefs.write(LifeCalculator.refund(prefs.toSnapshot(), clock()))
+            prefs.write(LifeCalculator.refund(prefs.toSnapshot(), clock(), regenIntervalMillis()))
         }
     }
 
@@ -72,7 +74,7 @@ class LifeDataStore(
             val applied = prefs[APPLIED_IDS]?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
             if (operationId in applied) return@edit
 
-            prefs.write(LifeCalculator.applyChange(prefs.toSnapshot(), clock(), lifeDebit, lifeCredit))
+            prefs.write(LifeCalculator.applyChange(prefs.toSnapshot(), clock(), lifeDebit, lifeCredit, regenIntervalMillis()))
             prefs[APPLIED_IDS] = (applied + operationId).takeLast(MAX_APPLIED_IDS).joinToString("\n")
             appliedNow = true
         }

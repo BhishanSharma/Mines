@@ -63,11 +63,12 @@ The rate is fixed in code at 500 Coins = 1 Gem.
 | `rewarded_ad_bonus_enabled` | Boolean | `true` | — | Next game | Offers "Watch ad · +N Coins" after a win. |
 | `rewarded_ad_bonus` | Number | `50` | 0–1000 | Next game | Bonus Coins. **Capped at the base win reward** for that difficulty (the ad can at most double a win), so with defaults a win plus the ad pays 50 + 50 Coins (+80 net of the entry fee). |
 
-### Life recovery ad (Stage 3D)
+### Life regeneration and recovery ads (Stage 3D)
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `life_recovery_ad_enabled` | Boolean | `false` | — | Immediate | Shows "Watch ad · Recover 1 Life" in the Hearts dialog while below 5 hearts and in the empty-lives prompt when eligible. Grants exactly 1 Life, never above the maximum. Gem refill and hourly regeneration are unchanged. |
+| `life_regen_interval_minutes` | Number | `10` | 1–1,440 | Immediate | Minutes to regenerate one life. When a new value is activated, elapsed time since the last saved regeneration anchor is recalculated using the new interval. |
+| `life_recovery_ad_enabled` | Boolean | `false` | — | Immediate | Shows "Watch ad · Recover 1 Life" in the Hearts dialog while below 5 hearts and in the empty-lives prompt when eligible. Grants exactly 1 Life, never above the maximum. Gem refill remains available. |
 
 ### Luck Spin (Stage 3B/3F)
 

@@ -1,5 +1,6 @@
 package com.genoma.mines.life.data.remote
 import com.genoma.mines.life.domain.LifeCalculator
+import com.genoma.mines.life.domain.LifeRules
 import com.genoma.mines.life.domain.LifeSnapshot
 import com.genoma.mines.life.domain.LifeStatus
 import com.google.firebase.firestore.DocumentSnapshot
@@ -16,7 +17,8 @@ import kotlinx.coroutines.tasks.await
  */
 class FirestoreLifeRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val regenIntervalMillis: () -> Long = { LifeRules.REGEN_INTERVAL_MILLIS }
 ) {
 
     companion object {
@@ -53,13 +55,13 @@ class FirestoreLifeRepository(
     suspend fun getStatus(uid: String): LifeStatus {
         // Default source: server when online, local cache when offline.
         val snapshot = userDoc(uid).get().await()
-        return LifeCalculator.status(snapshot.toLifeSnapshot(), clock())
+        return LifeCalculator.status(snapshot.toLifeSnapshot(), clock(), regenIntervalMillis())
     }
 
     suspend fun consumeHeart(uid: String): Boolean {
         return firestore.runTransaction { transaction ->
             val current = transaction.get(userDoc(uid)).toLifeSnapshot()
-            val updated = LifeCalculator.consume(current, clock())
+            val updated = LifeCalculator.consume(current, clock(), regenIntervalMillis())
 
             if (updated == null) {
                 false
@@ -75,7 +77,7 @@ class FirestoreLifeRepository(
             val current = transaction.get(userDoc(uid)).toLifeSnapshot()
             transaction.set(
                 userDoc(uid),
-                LifeCalculator.refund(current, clock()).toFields(),
+                LifeCalculator.refund(current, clock(), regenIntervalMillis()).toFields(),
                 SetOptions.merge()
             )
         }.await()
