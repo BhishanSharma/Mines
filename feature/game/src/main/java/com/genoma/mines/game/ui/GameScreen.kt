@@ -200,7 +200,7 @@ fun GameScreen(
         }
 
         if (themeVariant == MinesThemeVariant.SANTA_CHRISTMAS) {
-            SantaChristmasBackdrop(modifier = Modifier.fillMaxSize())
+            SantaChristmasBackdrop(modifier = Modifier.fillMaxSize(), showSleigh = true)
         }
 
         // Behind the board and result banner, not over them: it frames the
