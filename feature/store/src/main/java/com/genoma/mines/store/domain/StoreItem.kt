@@ -46,7 +46,8 @@ data class AvatarStoreItem(
     override val name: String,
     override val description: String,
     override val price: Int,
-    val previewDrawableRes: Int? = null
+    val femalePreviewDrawableRes: Int,
+    val malePreviewDrawableRes: Int
 ) : StoreItem {
     override val category = StoreCategory.AVATAR
 }

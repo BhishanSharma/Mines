@@ -8,7 +8,8 @@ val shinobiAvatar = AvatarStoreItem(
     name = "Shinobi",
     description = "A watchful shinobi in a forest-green cloak.",
     price = 20,
-    previewDrawableRes = CoreUiR.drawable.avatar_shinobi
+    femalePreviewDrawableRes = CoreUiR.drawable.avatar_shinobi,
+    malePreviewDrawableRes = CoreUiR.drawable.avatar_shinobi_male
 )
 
 val demonMageAvatar = AvatarStoreItem(
@@ -16,5 +17,6 @@ val demonMageAvatar = AvatarStoreItem(
     name = "Demon Mage",
     description = "A horned mage with glowing copper eyes.",
     price = 20,
-    previewDrawableRes = CoreUiR.drawable.avatar_demon_mage
+    femalePreviewDrawableRes = CoreUiR.drawable.avatar_demon_mage,
+    malePreviewDrawableRes = CoreUiR.drawable.avatar_demon_mage_male
 )

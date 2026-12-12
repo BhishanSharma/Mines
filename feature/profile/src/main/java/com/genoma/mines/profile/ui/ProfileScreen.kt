@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -82,6 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
@@ -417,7 +419,7 @@ fun ProfileScreen(
 
     if (showAvatarPicker) {
         AvatarPickerDialog(
-            ownedStoreItemIds = ownedStoreItemIds,
+            options = AvatarOption.entries.filter { it.isUsableWith(ownedStoreItemIds) },
             currentSelection = selectedAvatar,
             onUseGooglePhoto = onUseGooglePhoto?.let { restore ->
                 {
@@ -817,17 +819,17 @@ private fun DifficultyStatRow(
 }
 
 @Composable
-private fun AvatarPickerDialog(
+fun AvatarPickerDialog(
     currentSelection: AvatarOption,
-    ownedStoreItemIds: Set<String> = emptySet(),
+    options: List<AvatarOption>,
     onConfirm: (AvatarOption) -> Unit,
     onDismiss: () -> Unit,
     onUseGooglePhoto: (() -> Unit)? = null
 ) {
     // Local, unconfirmed choice — nothing is persisted (and the caller
     // isn't notified) until "Confirm" is tapped.
-    var pendingSelection by remember {
-        mutableStateOf(currentSelection)
+    var pendingSelection by remember(currentSelection, options) {
+        mutableStateOf(currentSelection.takeIf { it in options })
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -853,32 +855,39 @@ private fun AvatarPickerDialog(
                     TextButton(onClick = onUseGooglePhoto) { Text("Use Google photo") }
                 }
 
-                // Rows of 3 — plain Rows rather than a lazy grid since the
-                // set is small. Premium avatars show only once owned.
-                AvatarOption.entries
-                    .filter { it.isUsableWith(ownedStoreItemIds) }
-                    .chunked(3)
-                    .forEach { rowOptions ->
+                Column(
+                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    options.chunked(3).forEach { rowOptions ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             rowOptions.forEach { option ->
-                                AvatarGridItem(
-                                    option = option,
-                                    selected = option == pendingSelection,
-                                    onClick = {
-                                        pendingSelection = option
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    AvatarGridItem(
+                                        option = option,
+                                        selected = option == pendingSelection,
+                                        onClick = { pendingSelection = option },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (option.isPremium) {
+                                        Text(
+                                            text = option.contentDescription,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
                             }
+                            repeat(3 - rowOptions.size) { Spacer(Modifier.weight(1f)) }
                         }
-
-                        Spacer(
-                            modifier = Modifier.height(12.dp)
-                        )
                     }
+                }
 
                 Spacer(
                     modifier = Modifier.height(8.dp)
@@ -900,8 +909,9 @@ private fun AvatarPickerDialog(
 
                     Button(
                         onClick = {
-                            onConfirm(pendingSelection)
+                            pendingSelection?.let(onConfirm)
                         },
+                        enabled = pendingSelection != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary

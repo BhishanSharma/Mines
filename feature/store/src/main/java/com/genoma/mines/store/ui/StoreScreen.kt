@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -478,7 +478,12 @@ private fun StoreItemRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StoreItemPreview(item = item, modifier = Modifier.size(48.dp))
+            val previewModifier = if (item is AvatarStoreItem) {
+                Modifier.width(64.dp).height(48.dp)
+            } else {
+                Modifier.size(48.dp)
+            }
+            StoreItemPreview(item = item, modifier = previewModifier)
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -506,7 +511,12 @@ private fun StoreItemRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isTrial) "Trial access · ${item.description}" else item.description,
+                    text = when {
+                        item is AvatarStoreItem && isTrial -> "Trial access · Male and female"
+                        item is AvatarStoreItem -> "Male and female included"
+                        isTrial -> "Trial access · ${item.description}"
+                        else -> item.description
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -535,7 +545,8 @@ private fun StoreItemRow(
             PriceBadge(
                 state = state,
                 price = quote.finalPrice,
-                isFreeClaim = showOffer && quote.finalPrice == 0
+                isFreeClaim = showOffer && quote.finalPrice == 0,
+                isAvatarPair = item is AvatarStoreItem
             )
         }
     }
@@ -573,10 +584,19 @@ private fun StoreItemPreview(item: StoreItem, modifier: Modifier = Modifier) {
             }
         }
 
-        is AvatarStoreItem -> if (item.previewDrawableRes != null) {
-            DrawableOrFallbackIcon(item.previewDrawableRes, Icons.Filled.Person, modifier)
-        } else {
-            RoboAvatarPreview(modifier = modifier)
+        is AvatarStoreItem -> Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(item.femalePreviewDrawableRes, item.malePreviewDrawableRes).forEach { portrait ->
+                Image(
+                    painter = painterResource(portrait),
+                    contentDescription = null,
+                    modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(6.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
         }
     }
 }
@@ -644,44 +664,6 @@ private fun FrostCellsPreview(modifier: Modifier = Modifier) {
     }
 }
 
-/** A simple robot face standing in for the Robo avatar's art. */
-@Composable
-private fun RoboAvatarPreview(modifier: Modifier = Modifier) {
-    val accent = MaterialTheme.colorScheme.primary
-    Canvas(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-    ) {
-        val w = size.width
-        val h = size.height
-        val headColor = Color(0xFF8A99A3)
-
-        // Antenna.
-        drawLine(headColor, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.28f), w * 0.05f)
-        drawCircle(Color(0xFFE5484D), radius = w * 0.06f, center = Offset(w * 0.5f, h * 0.13f))
-        // Head.
-        drawRoundRect(
-            color = headColor,
-            topLeft = Offset(w * 0.2f, h * 0.28f),
-            size = Size(w * 0.6f, h * 0.5f),
-            cornerRadius = CornerRadius(w * 0.12f)
-        )
-        // Eyes.
-        drawCircle(Color.White, radius = w * 0.08f, center = Offset(w * 0.38f, h * 0.47f))
-        drawCircle(Color.White, radius = w * 0.08f, center = Offset(w * 0.62f, h * 0.47f))
-        drawCircle(accent, radius = w * 0.04f, center = Offset(w * 0.38f, h * 0.47f))
-        drawCircle(accent, radius = w * 0.04f, center = Offset(w * 0.62f, h * 0.47f))
-        // Mouth grille.
-        drawRoundRect(
-            color = Color(0xFF2B3134),
-            topLeft = Offset(w * 0.35f, h * 0.62f),
-            size = Size(w * 0.3f, h * 0.07f),
-            cornerRadius = CornerRadius(w * 0.03f)
-        )
-    }
-}
-
 /**
  * What the row's action is, at a glance:
  * - Applied: in use now.
@@ -694,17 +676,22 @@ private fun RoboAvatarPreview(modifier: Modifier = Modifier) {
 private fun PriceBadge(
     state: StoreItemState,
     price: Int,
-    isFreeClaim: Boolean
+    isFreeClaim: Boolean,
+    isAvatarPair: Boolean
 ) {
     when (state.action) {
         StoreItemAction.APPLIED -> StatusChip(
-            text = "Applied",
+            text = if (isAvatarPair) "Switch" else "Applied",
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer
         )
 
         StoreItemAction.APPLY -> StatusChip(
-            text = if (isFreeClaim) "Claim free" else "Apply",
+            text = when {
+                isAvatarPair -> "Choose"
+                isFreeClaim -> "Claim free"
+                else -> "Apply"
+            },
             container = MaterialTheme.colorScheme.surfaceVariant,
             content = MaterialTheme.colorScheme.primary
         )

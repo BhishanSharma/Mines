@@ -18,9 +18,12 @@ enum class AvatarOption(
     FEMALE_1("female_01", R.drawable.avatar_female_01, "Female avatar 1"),
     FEMALE_2("female_02", R.drawable.avatar_female_02, "Female avatar 2"),
     FEMALE_3("female_03", R.drawable.avatar_female_03, "Female avatar 3"),
-    ROBO("robo", CoreUiR.drawable.avatar_robo, "Robot avatar", storeItemId = "avatar_robo"),
-    SHINOBI("shinobi", CoreUiR.drawable.avatar_shinobi, "Shinobi avatar", storeItemId = "avatar_shinobi"),
-    DEMON_MAGE("demon_mage", CoreUiR.drawable.avatar_demon_mage, "Demon Mage avatar", storeItemId = "avatar_demon_mage");
+    ROBO("robo", CoreUiR.drawable.avatar_robo, "Robo · Female", storeItemId = "avatar_robo"),
+    SHINOBI("shinobi", CoreUiR.drawable.avatar_shinobi, "Shinobi · Female", storeItemId = "avatar_shinobi"),
+    DEMON_MAGE("demon_mage", CoreUiR.drawable.avatar_demon_mage, "Demon Mage · Female", storeItemId = "avatar_demon_mage"),
+    ROBO_MALE("robo_male", CoreUiR.drawable.avatar_robo_male, "Robo · Male", storeItemId = "avatar_robo"),
+    SHINOBI_MALE("shinobi_male", CoreUiR.drawable.avatar_shinobi_male, "Shinobi · Male", storeItemId = "avatar_shinobi"),
+    DEMON_MAGE_MALE("demon_mage_male", CoreUiR.drawable.avatar_demon_mage_male, "Demon Mage · Male", storeItemId = "avatar_demon_mage");
 
     val isPremium: Boolean
         get() = storeItemId != null
@@ -36,8 +39,8 @@ enum class AvatarOption(
             return entries.find { it.id == id } ?: Default
         }
 
-        fun forStoreItem(storeItemId: String): AvatarOption? =
-            entries.find { it.storeItemId == storeItemId }
+        fun forStoreItem(storeItemId: String): List<AvatarOption> =
+            entries.filter { it.storeItemId == storeItemId }
 
         /** The saved avatar, falling back to the default when it isn't owned (e.g. after signing out). */
         fun resolve(id: String?, ownedStoreItemIds: Set<String>): AvatarOption =

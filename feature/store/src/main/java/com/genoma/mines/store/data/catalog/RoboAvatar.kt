@@ -8,5 +8,6 @@ val roboAvatar = AvatarStoreItem(
     name = "Robo",
     description = "A robot avatar for your profile.",
     price = 15,
-    previewDrawableRes = CoreUiR.drawable.avatar_robo
+    femalePreviewDrawableRes = CoreUiR.drawable.avatar_robo,
+    malePreviewDrawableRes = CoreUiR.drawable.avatar_robo_male
 )

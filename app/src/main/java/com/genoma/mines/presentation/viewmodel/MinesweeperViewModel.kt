@@ -607,9 +607,13 @@ class MinesweeperViewModel(
 
     /**
      * Buys [item] if needed (charge and ownership together, exactly once),
-     * then applies it. Owned items are applied for free.
+     * then applies it or opens the avatar selection for an avatar pair.
      */
-    fun purchaseOrEquipStoreItem(item: StoreItem, displayedPrice: Int) {
+    fun purchaseOrEquipStoreItem(
+        item: StoreItem,
+        displayedPrice: Int,
+        onAvatarUnlocked: (String) -> Unit
+    ) {
         if (_isPurchasing.value) return
         _isPurchasing.value = true
 
@@ -647,6 +651,11 @@ class MinesweeperViewModel(
                     }
                 }
 
+                if (item is AvatarStoreItem) {
+                    onAvatarUnlocked(item.id)
+                    return@launch
+                }
+
                 try {
                     equip(item)
                 } catch (exception: Exception) {
@@ -668,9 +677,7 @@ class MinesweeperViewModel(
         when (item) {
             is BoardThemeItem -> storeDataStore.equipBoardTheme(item.id)
             is CellSkinItem -> storeDataStore.equipCellSkin(item.id)
-            is AvatarStoreItem -> AvatarOption.forStoreItem(item.id)?.let { avatar ->
-                storeDataStore.equipAvatar(avatar.id)
-            }
+            is AvatarStoreItem -> Unit
         }
     }
 

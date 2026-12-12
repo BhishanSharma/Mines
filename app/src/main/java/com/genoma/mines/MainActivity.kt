@@ -75,6 +75,7 @@ import com.genoma.mines.home.ui.displayName
 import com.genoma.mines.game.ui.HowToPlayScreen
 import com.genoma.mines.auth.ui.LoginScreen
 import com.genoma.mines.profile.domain.AvatarOption
+import com.genoma.mines.profile.ui.AvatarPickerDialog
 import com.genoma.mines.profile.ui.ProfileScreen
 import com.genoma.mines.settings.ui.SettingsScreen
 import com.genoma.mines.store.ui.StoreScreen
@@ -1332,6 +1333,7 @@ fun MinesweeperApp(
                 }
 
                 is Screen.Store -> {
+                    var avatarPairId by rememberSaveable { mutableStateOf<String?>(null) }
                     val selectedThemeId by viewModel.selectedBoardThemeId.collectAsState()
                     StoreScreen(
                         prices = storePrices,
@@ -1351,7 +1353,9 @@ fun MinesweeperApp(
                         trialItemIds = activeStoreTrialIds,
                         equippedBoardThemeId = equippedBoardThemeId,
                         equippedCellSkinId = equippedCellSkinId,
-                        onItemClick = viewModel::purchaseOrEquipStoreItem,
+                        onItemClick = { item, price ->
+                            viewModel.purchaseOrEquipStoreItem(item, price) { avatarPairId = it }
+                        },
                         onBack = { screen = Screen.Home },
                         items = storeItems,
                         equippedAvatarStoreItemId = selectedAvatar.storeItemId,
@@ -1365,6 +1369,17 @@ fun MinesweeperApp(
                         defaultBoardThemeId = defaultThemeId,
                         hasBoardThemeOverride = selectedThemeId != null
                     )
+                    avatarPairId?.takeIf { it in ownedStoreItemIds }?.let { itemId ->
+                        AvatarPickerDialog(
+                            currentSelection = selectedAvatar,
+                            options = AvatarOption.forStoreItem(itemId),
+                            onConfirm = { avatar ->
+                                viewModel.setAvatar(avatar)
+                                avatarPairId = null
+                            },
+                            onDismiss = { avatarPairId = null }
+                        )
+                    }
                 }
 
                 is Screen.MoreGames -> {
