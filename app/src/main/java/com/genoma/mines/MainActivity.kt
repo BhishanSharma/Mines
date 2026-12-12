@@ -1,5 +1,6 @@
 package com.genoma.mines
 import com.genoma.mines.ads.RewardedAdState
+import com.genoma.mines.ads.RewardedAdsManager
 import com.genoma.mines.presentation.ui.WalletHistoryScreen
 import com.genoma.mines.life.ui.LifeRecoveryAdUi
 import com.genoma.mines.home.ui.LuckSpinUiState
@@ -428,7 +429,10 @@ fun MinesweeperApp(
     val gameState by viewModel.gameState.collectAsState()
     val ratingPromptOwner by viewModel.ratingPromptOwner.collectAsState()
     val rewardedAdState by app.rewardedAdsManager.state.collectAsState()
+    val winBonusAdState by app.winBonusAdsManager.state.collectAsState()
+    val canRequestAds by app.adConsentManager.canRequestAds.collectAsState()
     val remoteConfig by app.remoteConfigManager.snapshot.collectAsState()
+    val resultCoinReward by viewModel.resultCoinReward.collectAsState()
     val winAdBonusClaimed by viewModel.winAdBonusClaimed.collectAsState()
     val winAdBonusOffer by viewModel.winAdBonusOffer.collectAsState()
     val winBonusAdEligible by viewModel.winBonusAdEligible.collectAsState()
@@ -449,8 +453,11 @@ fun MinesweeperApp(
             rewardedAdState == RewardedAdState.Initializing
 
     // One place that shows a rewarded ad and reports failures once.
-    fun showRewarded(onEarned: () -> Unit) {
-        val shown = app.rewardedAdsManager.showRewardedAd(
+    fun showRewarded(
+        manager: RewardedAdsManager = app.rewardedAdsManager,
+        onEarned: () -> Unit
+    ) {
+        val shown = manager.showRewardedAd(
             activity = activity,
             onRewardEarned = onEarned,
             onAdFailed = { error ->
@@ -459,7 +466,7 @@ fun MinesweeperApp(
         )
         if (!shown) {
             Toast.makeText(context, "Rewarded ad isn't ready yet.", Toast.LENGTH_SHORT).show()
-            app.rewardedAdsManager.loadRewardedAd()
+            manager.loadRewardedAd()
         }
     }
 
@@ -467,10 +474,7 @@ fun MinesweeperApp(
     // instead of waiting for the background retry.
     val shouldPreloadWinAd = !isOffline && gameState?.status == GameStatus.WON && winAdBonusOffer != null
     LaunchedEffect(shouldPreloadWinAd) {
-        if (shouldPreloadWinAd && rewardedAdState is RewardedAdState.Unavailable
-        ) {
-            app.rewardedAdsManager.loadRewardedAd()
-        }
+        if (shouldPreloadWinAd) app.winBonusAdsManager.loadRewardedAd()
     }
     val winAdBonusClaimInProgress by
     viewModel.winAdBonusClaimInProgress.collectAsState()
@@ -516,7 +520,7 @@ fun MinesweeperApp(
     var lifePromptDismissed by rememberSaveable(lifeStatus.hasHearts) { mutableStateOf(false) }
     val showLifePrompt = !isOffline && !lifeStatus.hasHearts && !showHeartsDialog &&
             !lifePromptDismissed && (lifeRecoveryAd == AdEligibility.Eligible || lifeRecoveryInProgress) &&
-            (screen is Screen.Home || (screen is Screen.Game && gameState?.status == GameStatus.LOST))
+            screen is Screen.Home
 
     LaunchedEffect(showLifePrompt) {
         if (showLifePrompt && rewardedAdState is RewardedAdState.Unavailable) {
@@ -549,7 +553,7 @@ fun MinesweeperApp(
             screen = Screen.Celebration
         } else if (screen is Screen.Celebration && celebrationEvents.isEmpty()) {
             val finishedGame = gameState
-            if (finishedGame?.status == GameStatus.WON) {
+            if (finishedGame != null && finishedGame.status in setOf(GameStatus.WON, GameStatus.LOST)) {
                 screen = Screen.Game(finishedGame.difficulty)
             } else {
                 viewModel.goBackToHome()
@@ -1217,6 +1221,8 @@ fun MinesweeperApp(
 
                             isNewBestTime = isNewBestTime,
                             previousBestSeconds = previousBestSeconds,
+                            resultCoinReward = resultCoinReward,
+                            showResultOverlay = !showHeartsDialog,
                             boardTheme = equippedBoardTheme?.style,
                             cellSkinStyle = equippedCellSkin?.style,
                             // The offer was captured when this game started, so
@@ -1224,16 +1230,27 @@ fun MinesweeperApp(
                             showWinAdBonus = !isOffline && winAdBonusOffer != null &&
                                     (winBonusAdEligible || winAdBonusClaimed || winAdBonusClaimInProgress),
                             winAdBonusAmount = winAdBonusOffer ?: 0,
-                            winAdBonusReady = rewardedAdState == RewardedAdState.Ready,
+                            winAdBonusReady = winBonusAdState == RewardedAdState.Ready,
                             winAdBonusClaimed = winAdBonusClaimed,
                             winAdBonusLoading = winAdBonusClaimInProgress ||
-                                    rewardedAdState == RewardedAdState.Loading ||
-                                    rewardedAdState == RewardedAdState.Showing,
+                                    (canRequestAds && winBonusAdState == RewardedAdState.Initializing) ||
+                                    winBonusAdState == RewardedAdState.Loading ||
+                                    winBonusAdState == RewardedAdState.Showing,
+                            onWinBonusAdRetry = {
+                                if (canRequestAds) {
+                                    app.initializeMobileAds()
+                                    app.winBonusAdsManager.loadRewardedAd()
+                                } else {
+                                    app.adConsentManager.gatherConsent(activity) {
+                                        app.initializeMobileAds()
+                                    }
+                                }
+                            },
                             onWinAdBonusClick = onWinAdBonusClick@{
                                 val ticket = viewModel.winAdBonusTicket()
                                     ?: return@onWinAdBonusClick
 
-                                showRewarded {
+                                showRewarded(app.winBonusAdsManager) {
                                     viewModel.claimWinAdBonus(ticket)
                                 }
                             },
@@ -1463,11 +1480,9 @@ fun MinesweeperApp(
                 }
             }
 
-            val gameFinished = gameState?.status == GameStatus.WON || gameState?.status == GameStatus.LOST
-            val hasUnclaimedWinAd = shouldPreloadWinAd && !winAdBonusClaimed && winBonusAdEligible
             val ratingOwner = ratingPromptOwner
             val canShowRating = !showHeartsDialog && !luckSpinOpen && celebrationEvents.isEmpty() &&
-                    (screen is Screen.Home || (screen is Screen.Game && gameFinished && !hasUnclaimedWinAd))
+                    screen is Screen.Home
             var showingRatingFor by rememberSaveable { mutableStateOf<String?>(null) }
             LaunchedEffect(ratingOwner, canShowRating) {
                 if (showingRatingFor != ratingOwner) {
@@ -1475,7 +1490,7 @@ fun MinesweeperApp(
                 }
             }
 
-            if (ratingOwner != null && showingRatingFor == ratingOwner) {
+            if (canShowRating && ratingOwner != null && showingRatingFor == ratingOwner) {
                 val remindLater = { viewModel.respondToRatingPrompt(ratingOwner, remindLater = true) }
                 AlertDialog(
                     onDismissRequest = {},

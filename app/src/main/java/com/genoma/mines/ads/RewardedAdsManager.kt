@@ -1,6 +1,5 @@
 package com.genoma.mines.ads
 
-import com.genoma.mines.BuildConfig
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +22,7 @@ sealed interface RewardedAdState {
     data class Unavailable(val reason: String) : RewardedAdState
 }
 
-class RewardedAdsManager {
+class RewardedAdsManager(private val adUnitId: String) {
 
     companion object {
         /**
@@ -103,7 +102,9 @@ class RewardedAdsManager {
     }
 
     private fun loadRewardedAdInternal() {
-        if (!sdkInitialized || isLoading || rewardedAd != null) {
+        if (!sdkInitialized || isLoading || rewardedAd != null ||
+            mutableState.value == RewardedAdState.Showing
+        ) {
             return
         }
 
@@ -111,9 +112,7 @@ class RewardedAdsManager {
         mutableState.value = RewardedAdState.Loading
 
         try {
-            val request = AdRequest.Builder(
-                BuildConfig.ADMOB_REWARDED_AD_UNIT_ID
-            ).build()
+            val request = AdRequest.Builder(adUnitId).build()
 
             RewardedAd.load(
                 request,

@@ -62,8 +62,8 @@ The rate is fixed in code at 500 Coins = 1 Gem.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `rewarded_ad_bonus_enabled` | Boolean | `true` | — | Next game | Offers "Watch ad · +N Coins" after a win. |
-| `rewarded_ad_bonus` | Number | `50` | 0–1000 | Next game | Bonus Coins. **Capped at the base win reward** for that difficulty (the ad can at most double a win), so with defaults a win plus the ad pays 50 + 50 Coins (+80 net of the entry fee). |
+| `rewarded_ad_bonus_enabled` | Boolean | `true` | — | Next game | Offers a rewarded ad to double the base coin reward after a win. |
+| `rewarded_ad_bonus` | Number | `50` | 0–1000 | Next game | A value of `0` disables the offer. A positive value allows the ad to match the base win reward for the selected difficulty when the enabled flag is on. |
 
 ### Life regeneration and recovery ads (Stage 3D)
 

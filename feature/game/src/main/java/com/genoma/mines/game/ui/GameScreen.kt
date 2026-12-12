@@ -64,7 +64,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
@@ -105,6 +104,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.genoma.mines.game.domain.Difficulty
 import com.genoma.mines.game.domain.GameStatus
 import com.genoma.mines.core.theme.MinesTheme
@@ -142,6 +142,8 @@ fun GameScreen(
     status: GameStatus,
     isNewBestTime: Boolean = false,
     previousBestSeconds: Long? = null,
+    resultCoinReward: Int? = null,
+    showResultOverlay: Boolean = true,
     onCellTap: (index: Int) -> Unit,
     onCellLongPress: (index: Int) -> Unit,
     onReset: () -> Unit,
@@ -158,6 +160,7 @@ fun GameScreen(
     winAdBonusClaimed: Boolean = false,
     winAdBonusLoading: Boolean = false,
     onWinAdBonusClick: () -> Unit = {},
+    onWinBonusAdRetry: () -> Unit = {},
 ) {
     // Local UI-only state: which action a plain tap performs. This never
     // needs to reach the ViewModel — it doesn't affect game logic, only
@@ -192,6 +195,15 @@ fun GameScreen(
         )
     }
 
+    val finished = status == GameStatus.WON || status == GameStatus.LOST
+    var boardRevealFinished by remember(status) { mutableStateOf(false) }
+    LaunchedEffect(finished) {
+        if (finished) {
+            delay(750)
+            boardRevealFinished = true
+        }
+    }
+
     var sceneTop by remember { mutableFloatStateOf(0f) }
     var controlsBottom by remember { mutableStateOf<Float?>(null) }
     val christmas = themeVariant == MinesThemeVariant.SANTA_CHRISTMAS
@@ -215,8 +227,7 @@ fun GameScreen(
             )
         }
 
-        // Behind the board and result banner, not over them: it frames the
-        // win without covering the text the player needs to read.
+        // Let the board celebrate before the results dialog appears.
         ConfettiOverlay(
             visible = status == GameStatus.WON,
             modifier = Modifier.fillMaxSize()
@@ -309,65 +320,45 @@ fun GameScreen(
                     modifier = Modifier.height(14.dp)
                 )
 
-                // Once the game is over, the result banner takes the place
-                // of the bottom actions (Pause/Restart are meaningless then),
-                // so it never covers any of the board.
-                when (status) {
-
-                    GameStatus.WON -> {
-                        ResultBanner(
-                            title = if (isNewBestTime) "New best time!" else "You won!",
-                            message = "Cleared in ${formatElapsedTime(elapsedSeconds)}",
-                            isWin = true,
-                            isNewBestTime = isNewBestTime,
-                            elapsedSeconds = elapsedSeconds,
-                            previousBestSeconds = previousBestSeconds,
-                            onReset = onReset,
-                            onHome = onBack,
-                            modifier = Modifier.fillMaxWidth(),
-                            showAdBonus = showWinAdBonus,
-                            adBonusAmount = winAdBonusAmount,
-                            adBonusReady = winAdBonusReady,
-                            adBonusClaimed = winAdBonusClaimed,
-                            adBonusLoading = winAdBonusLoading,
-                            onWatchAdBonus = onWinAdBonusClick
-                        )
+                if (!finished) {
+                    GameBottomActions(
+                        status = status,
+                        onPauseToggle = onPause,
+                        onRestart = requestRestart,
+                        onHowToPlay = onHowToPlay
+                    )
+                } else if (boardRevealFinished && showResultOverlay && resultCoinReward != null) {
+                    val isWin = status == GameStatus.WON
+                    val wrongFlags = cells.count { it.isFlagged && !it.isMine && !it.isRevealed }
+                    val elapsed = formatElapsedTime(elapsedSeconds)
+                    val resultMessage = when {
+                        isWin -> "Cleared in $elapsed"
+                        wrongFlags == 1 -> "Hit a mine at $elapsed · 1 wrong flag"
+                        wrongFlags > 1 -> "Hit a mine at $elapsed · $wrongFlags wrong flags"
+                        else -> "Hit a mine at $elapsed"
                     }
-
-                    GameStatus.LOST -> {
-                        // Flags left on safe cells, now drawn crossed out
-                        // on the board.
-                        val wrongFlags = cells.count {
-                            it.isFlagged && !it.isMine && !it.isRevealed
-                        }
-
-                        ResultBanner(
-                            title = "Game over",
-                            message = buildString {
-                                append("Hit a mine at ")
-                                append(formatElapsedTime(elapsedSeconds))
-                                if (wrongFlags > 0) {
-                                    append(
-                                        if (wrongFlags == 1) " · 1 wrong flag"
-                                        else " · $wrongFlags wrong flags"
-                                    )
-                                }
-                            },
-                            isWin = false,
-                            onReset = onReset,
-                            onHome = onBack,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    else -> {
-                        GameBottomActions(
-                            status = status,
-                            onPauseToggle = onPause,
-                            onRestart = requestRestart,
-                            onHowToPlay = onHowToPlay
-                        )
-                    }
+                    GameResultPanel(
+                        title = when {
+                            !isWin -> "Game over"
+                            isNewBestTime -> "New best time!"
+                            else -> "You won!"
+                        },
+                        message = resultMessage,
+                        isWin = isWin,
+                        coinReward = resultCoinReward,
+                        isNewBestTime = isWin && isNewBestTime,
+                        elapsedSeconds = elapsedSeconds,
+                        previousBestSeconds = previousBestSeconds,
+                        onReset = onReset,
+                        onHome = onBack,
+                        showAdBonus = showWinAdBonus,
+                        adBonusAmount = winAdBonusAmount,
+                        adBonusReady = winAdBonusReady,
+                        adBonusClaimed = winAdBonusClaimed,
+                        adBonusLoading = winAdBonusLoading,
+                        onWatchAdBonus = onWinAdBonusClick,
+                        onRetryAdBonus = onWinBonusAdRetry
+                    )
                 }
             }
         }
@@ -600,13 +591,13 @@ private fun formatElapsedTime(totalSeconds: Int): String {
 }
 
 @Composable
-private fun ResultBanner(
+private fun GameResultPanel(
     title: String,
     message: String,
     isWin: Boolean,
     onReset: () -> Unit,
     onHome: () -> Unit,
-    modifier: Modifier = Modifier,
+    coinReward: Int,
     isNewBestTime: Boolean = false,
     elapsedSeconds: Int = 0,
     previousBestSeconds: Long? = null,
@@ -615,7 +606,8 @@ private fun ResultBanner(
     adBonusReady: Boolean = false,
     adBonusClaimed: Boolean = false,
     adBonusLoading: Boolean = false,
-    onWatchAdBonus: () -> Unit = {}
+    onWatchAdBonus: () -> Unit,
+    onRetryAdBonus: () -> Unit
 ) {
     // A new best time gets a gold badge instead of the usual win color, so
     // it visually stands out from an ordinary clear at a glance.
@@ -630,20 +622,15 @@ private fun ResultBanner(
         else -> MaterialTheme.colorScheme.onErrorContainer
     }
 
-    // Stacked, not one row: a single row squeezed the text into ~110dp and
-    // wrapped every line. Summary on top, actions full-width below.
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -699,64 +686,73 @@ private fun ResultBanner(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onHome,
-                    modifier = Modifier.weight(1f)
+            if (isWin) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Home,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Home")
-                }
-
-                // Starting a game is free; a heart is only lost after a
-                // confirmed loss, so no cost is shown here (plan §1.3).
-                Button(
-                    onClick = onReset,
-                    modifier = Modifier.weight(1.4f)
-                ) {
-                    Text(text = "Play again")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Coins earned", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "+$coinReward",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
-            if (isWin && showAdBonus && adBonusAmount > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
 
+            if (isWin && showAdBonus && adBonusAmount > 0) {
                 if (adBonusClaimed) {
                     Text(
-                        text = "Bonus reward claimed",
+                        text = "Bonus saved · +$adBonusAmount coins",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 } else {
                     Button(
-                        onClick = onWatchAdBonus,
-                        enabled = adBonusReady && !adBonusLoading,
+                        onClick = if (adBonusReady) onWatchAdBonus else onRetryAdBonus,
+                        enabled = !adBonusLoading,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = when {
                                 adBonusLoading -> "Loading rewarded ad…"
-                                adBonusReady -> "Watch ad · +$adBonusAmount Coins"
-                                else -> "Rewarded ad unavailable"
+                                adBonusReady -> "Watch ad to double reward"
+                                else -> "Retry rewarded ad"
                             }
                         )
                     }
                     Text(
-                        text = "Optional bonus. Your normal win reward is already added.",
+                        text = "Earn $adBonusAmount extra coins after watching the ad.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onHome,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Home")
+                }
+                Button(
+                    onClick = onReset,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Play again")
                 }
             }
         }

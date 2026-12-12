@@ -20,6 +20,9 @@ class MinesApplication : Application() {
     lateinit var rewardedAdsManager: RewardedAdsManager
         private set
 
+    lateinit var winBonusAdsManager: RewardedAdsManager
+        private set
+
     lateinit var adConsentManager: AdConsentManager
         private set
 
@@ -37,7 +40,13 @@ class MinesApplication : Application() {
         remoteConfigManager = RemoteConfigManager()
         remoteConfigManager.initialize()
 
-        rewardedAdsManager = RewardedAdsManager()
+        rewardedAdsManager = RewardedAdsManager(BuildConfig.ADMOB_REWARDED_AD_UNIT_ID)
+        val winBonusUnit = BuildConfig.ADMOB_WIN_BONUS_AD_UNIT_ID
+        winBonusAdsManager = if (winBonusUnit.isBlank() || winBonusUnit == BuildConfig.ADMOB_REWARDED_AD_UNIT_ID) {
+            rewardedAdsManager
+        } else {
+            RewardedAdsManager(winBonusUnit)
+        }
         adConsentManager = AdConsentManager(this)
 
         // Consent from a previous session is enough to start straight away;
@@ -64,12 +73,17 @@ class MinesApplication : Application() {
                     ).build()
                 ) {
                     rewardedAdsManager.onSdkInitialized()
+                    if (winBonusAdsManager !== rewardedAdsManager) {
+                        winBonusAdsManager.onSdkInitialized()
+                    }
                 }
             } catch (exception: Exception) {
                 adsInitializationStarted.set(false)
-                rewardedAdsManager.onSdkInitializationFailed(
-                    exception.message ?: "Google Mobile Ads initialization failed"
-                )
+                val reason = exception.message ?: "Google Mobile Ads initialization failed"
+                rewardedAdsManager.onSdkInitializationFailed(reason)
+                if (winBonusAdsManager !== rewardedAdsManager) {
+                    winBonusAdsManager.onSdkInitializationFailed(reason)
+                }
             }
         }
     }

@@ -285,6 +285,9 @@ class MinesweeperViewModel(
     private val _gameState = MutableStateFlow<GameState?>(null)
     val gameState: StateFlow<GameState?> = _gameState.asStateFlow()
 
+    private val _resultCoinReward = MutableStateFlow<Int?>(null)
+    val resultCoinReward: StateFlow<Int?> = _resultCoinReward.asStateFlow()
+
     private val _winAdBonusClaimed = MutableStateFlow(false)
     val winAdBonusClaimed: StateFlow<Boolean> = _winAdBonusClaimed.asStateFlow()
 
@@ -770,11 +773,11 @@ class MinesweeperViewModel(
         gameId = UUID.randomUUID().toString()
         gameRules = remoteConfig.toEconomyRules()
         gameResultSaved = false
+        _resultCoinReward.value = null
         _winAdBonusClaimed.value = false
         _winAdBonusClaimInProgress.value = false
-        // Stage 3E: the optional ad can at most double the base win reward, so
-        // with defaults a win pays at most 50 + 50 Coins (80 net of the entry fee).
-        _winAdBonusOffer.value = minOf(gameRules.winAdBonus, gameRules.winRewardFor(difficulty))
+        // The rewarded ad matches the base award captured for this difficulty.
+        _winAdBonusOffer.value = gameRules.winRewardFor(difficulty)
             .takeIf { gameRules.isWinAdBonusAvailable && it > 0 }
         _lastScore.value = null
         _isNewBestTime.value = false
@@ -1017,7 +1020,7 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
-                recordResultAndCelebrate(state, result, score, gameResult, resultId, settlement.owner)
+                recordResultAndCelebrate(state, result, score, gameResult, settlement)
             } catch (exception: Exception) {
                 Log.w(TAG, "Couldn't record game history", exception)
             }
@@ -1029,22 +1032,24 @@ class MinesweeperViewModel(
         result: GameResultType,
         score: Int,
         gameResult: GameResult,
-        resultId: String,
-        owner: String
+        settlement: PendingSettlement
     ) {
         try {
             recordCelebrations(state, result, score, gameResult)
         } finally {
+            if (settlement.id == "game-$gameId" && _gameState.value?.status == state.status) {
+                _resultCoinReward.value = settlement.plan.coinCredit
+            }
             // The result must be stored even if reading the history or the
             // celebration logic failed (for example while offline), and even
             // if this screen is already being torn down.
             withContext(NonCancellable) {
                 try {
-                    settings.recordGameForRating(owner)
+                    settings.recordGameForRating(settlement.owner)
                 } catch (exception: IOException) {
                     Log.w(TAG, "Couldn't update rating reminders", exception)
                 } finally {
-                    saveResultDurably(resultId, gameResult)
+                    saveResultDurably(settlement.id, gameResult)
                 }
             }
         }

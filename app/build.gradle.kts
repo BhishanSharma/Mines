@@ -10,6 +10,7 @@ plugins {
 // or in ~/.gradle/gradle.properties:
 //   ADMOB_APP_ID=ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy
 //   ADMOB_REWARDED_AD_UNIT_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz
+//   ADMOB_WIN_BONUS_AD_UNIT_ID=ca-app-pub-xxxxxxxxxxxxxxxx/wwwwwwwwww (optional)
 // Debug builds ALWAYS use Google's test ads (tapping your own live ads can get
 // the AdMob account suspended). Release builds use the real IDs.
 val localProperties = Properties().apply {
@@ -27,6 +28,7 @@ val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
 
 val releaseAdMobAppId = adProperty("ADMOB_APP_ID")
 val releaseRewardedAdUnitId = adProperty("ADMOB_REWARDED_AD_UNIT_ID")
+val releaseWinBonusAdUnitId = adProperty("ADMOB_WIN_BONUS_AD_UNIT_ID")
 
 val isReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
@@ -43,6 +45,13 @@ if (isReleaseBuild && (!appIdOk || !unitIdOk)) {
                 "  ADMOB_APP_ID=ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy\n" +
                 "  ADMOB_REWARDED_AD_UNIT_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz"
     )
+}
+
+if (isReleaseBuild && releaseWinBonusAdUnitId != null &&
+    (!releaseWinBonusAdUnitId.matches(Regex("""ca-app-pub-\d{16}/\d{10}""")) ||
+        "3940256099942544" in releaseWinBonusAdUnitId)
+) {
+    throw GradleException("ADMOB_WIN_BONUS_AD_UNIT_ID must be a real rewarded ad unit ID.")
 }
 
 android {
@@ -66,6 +75,7 @@ android {
             manifestPlaceholders["admobAppId"] = testAdMobAppId
             buildConfigField("String", "ADMOB_APP_ID", "\"$testAdMobAppId\"")
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$testRewardedAdUnitId\"")
+            buildConfigField("String", "ADMOB_WIN_BONUS_AD_UNIT_ID", "\"\"")
         }
         release {
             manifestPlaceholders["admobAppId"] = releaseAdMobAppId ?: testAdMobAppId
@@ -74,6 +84,11 @@ android {
                 "String",
                 "ADMOB_REWARDED_AD_UNIT_ID",
                 "\"${releaseRewardedAdUnitId ?: testRewardedAdUnitId}\""
+            )
+            buildConfigField(
+                "String",
+                "ADMOB_WIN_BONUS_AD_UNIT_ID",
+                "\"${releaseWinBonusAdUnitId.orEmpty()}\""
             )
             isMinifyEnabled = true
             isShrinkResources = true
