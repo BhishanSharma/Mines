@@ -112,7 +112,7 @@ moving the clock to a new day resets the local counts.
 |---|---|---|---|---|---|
 | `store_discounts_enabled` | Boolean | `false` | — | Immediate | Applies configured discounts and exact sale prices when enabled. List prices still apply when disabled. |
 | `store_item_offers` | String (JSON) | Empty | Up to 8,192 chars | Immediate | Overrides prices and discounts for individual paid cosmetics. See the example below. |
-| `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `board_santa_christmas`, `cellskin_frost`, `avatar_robo`. |
+| `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `board_santa_christmas`, `cellskin_frost`, `avatar_robo`, `avatar_shinobi`, `avatar_demon_mage`. |
 | `default_board_theme_id` | String | `board_classic_teal` | Shipped board theme ID (≤ 64 chars) | Immediate | Sets the app and board theme for players who follow the default. Use `board_santa_christmas` for Christmas or `board_deep_ocean` for Deep Ocean. Blank or unknown IDs fall back to Classic Teal. |
 | `new_theme_enabled` | Boolean | `false` | — | Immediate | Lists Santa Christmas (`board_santa_christmas`) in the Store for 10 Gems. Owners can still see and equip it after the flag is turned off. |
 

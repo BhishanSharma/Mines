@@ -18,7 +18,9 @@ enum class AvatarOption(
     FEMALE_1("female_01", R.drawable.avatar_female_01, "Female avatar 1"),
     FEMALE_2("female_02", R.drawable.avatar_female_02, "Female avatar 2"),
     FEMALE_3("female_03", R.drawable.avatar_female_03, "Female avatar 3"),
-    ROBO("robo", CoreUiR.drawable.avatar_robo, "Robot avatar", storeItemId = "avatar_robo");
+    ROBO("robo", CoreUiR.drawable.avatar_robo, "Robot avatar", storeItemId = "avatar_robo"),
+    SHINOBI("shinobi", CoreUiR.drawable.avatar_shinobi, "Shinobi avatar", storeItemId = "avatar_shinobi"),
+    DEMON_MAGE("demon_mage", CoreUiR.drawable.avatar_demon_mage, "Demon Mage avatar", storeItemId = "avatar_demon_mage");
 
     val isPremium: Boolean
         get() = storeItemId != null

@@ -6,9 +6,11 @@ import com.genoma.mines.store.domain.StoreCategory
 import com.genoma.mines.store.domain.StoreItem
 import com.genoma.mines.store.data.catalog.classicTealTheme
 import com.genoma.mines.store.data.catalog.deepOceanTheme
+import com.genoma.mines.store.data.catalog.demonMageAvatar
 import com.genoma.mines.store.data.catalog.frostCellSkin
 import com.genoma.mines.store.data.catalog.roboAvatar
 import com.genoma.mines.store.data.catalog.santaChristmasTheme
+import com.genoma.mines.store.data.catalog.shinobiAvatar
 
 
 object StoreCatalog {
@@ -21,7 +23,9 @@ object StoreCatalog {
         deepOceanTheme,
         santaChristmasTheme,
         frostCellSkin,
-        roboAvatar
+        roboAvatar,
+        shinobiAvatar,
+        demonMageAvatar
     )
 
     /**
