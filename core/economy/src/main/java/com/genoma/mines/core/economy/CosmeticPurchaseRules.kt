@@ -23,10 +23,10 @@ object CosmeticPurchaseRules {
     /** Idempotency key for buying [itemId]; an item can be bought at most once. */
     fun operationId(itemId: String): String = "purchase-$itemId"
 
-    fun decide(alreadyOwned: Boolean, price: Int, gems: Long): CosmeticPurchaseDecision {
+    fun decide(alreadyOwned: Boolean, price: Int, gems: Long, grantFreeItem: Boolean = false): CosmeticPurchaseDecision {
         val cost = price.coerceAtLeast(0)
         return when {
-            alreadyOwned || cost == 0 -> CosmeticPurchaseDecision.AlreadyOwned
+            alreadyOwned || (cost == 0 && !grantFreeItem) -> CosmeticPurchaseDecision.AlreadyOwned
             gems >= cost -> CosmeticPurchaseDecision.Purchase(cost)
             else -> CosmeticPurchaseDecision.InsufficientGems((cost - gems.coerceAtLeast(0)).toInt())
         }

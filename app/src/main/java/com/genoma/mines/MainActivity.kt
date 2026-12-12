@@ -6,6 +6,7 @@ import com.genoma.mines.home.ui.LuckSpinUiState
 import com.genoma.mines.home.ui.LuckSpinDialog
 import com.genoma.mines.core.economy.AdEligibility
 import com.genoma.mines.core.economy.IstCalendar
+import com.genoma.mines.core.economy.StorePricing
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
@@ -480,6 +481,20 @@ fun MinesweeperApp(
     val redeemResultMessage by viewModel.redeemResultMessage.collectAsState()
     val ownedStoreItemIds by viewModel.ownedStoreItemIds.collectAsState()
     val activeStoreTrialIds by viewModel.activeStoreTrialIds.collectAsState()
+    val defaultThemeId by viewModel.defaultBoardThemeId.collectAsState()
+    val storeItems = remember(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId) {
+        StoreCatalog.visibleItems(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId)
+    }
+    val storePrices = remember(storeItems, remoteConfig.storeItemOffersJson, remoteConfig.storeDiscountsEnabled) {
+        StorePricing.quotes(
+            remoteConfig.storeItemOffersJson,
+            storeItems.associate { it.id to it.price },
+            discountsEnabled = remoteConfig.storeDiscountsEnabled
+        )
+    }
+    val storeOfferLive = storePrices.any { (id, quote) ->
+        id != defaultThemeId && id !in ownedStoreItemIds && quote.finalPrice < quote.price
+    }
     val isPurchasing by viewModel.isPurchasing.collectAsState()
     val isConverting by viewModel.isConverting.collectAsState()
     val equippedBoardThemeId by viewModel.equippedBoardThemeId.collectAsState()
@@ -731,6 +746,7 @@ fun MinesweeperApp(
 
                 BottomNavbar(
                     selectedItem = selectedBottomNavItem,
+                    storeOfferLive = storeOfferLive,
 
                     /*
                      * HOME
@@ -1308,13 +1324,10 @@ fun MinesweeperApp(
                 }
 
                 is Screen.Store -> {
-                    val defaultThemeId by viewModel.defaultBoardThemeId.collectAsState()
                     val selectedThemeId by viewModel.selectedBoardThemeId.collectAsState()
-                    val storeItems = remember(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId) {
-                        StoreCatalog.visibleItems(remoteConfig.newThemeEnabled, ownedStoreItemIds, defaultThemeId)
-                    }
-
                     StoreScreen(
+                        prices = storePrices,
+                        offerLive = storeOfferLive,
                         coinBalance = coins,
                         diamondBalance = diamonds,
                         canRedeem = redeemStatus?.canConvertCoinsToGem ?: false,
@@ -1330,9 +1343,7 @@ fun MinesweeperApp(
                         trialItemIds = activeStoreTrialIds,
                         equippedBoardThemeId = equippedBoardThemeId,
                         equippedCellSkinId = equippedCellSkinId,
-                        onItemClick = { item ->
-                            viewModel.purchaseOrEquipStoreItem(item)
-                        },
+                        onItemClick = viewModel::purchaseOrEquipStoreItem,
                         onBack = { screen = Screen.Home },
                         items = storeItems,
                         equippedAvatarStoreItemId = selectedAvatar.storeItemId,

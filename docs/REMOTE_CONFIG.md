@@ -110,9 +110,30 @@ moving the clock to a new day resets the local counts.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
+| `store_discounts_enabled` | Boolean | `false` | — | Immediate | Applies configured discounts and exact sale prices when enabled. List prices still apply when disabled. |
+| `store_item_offers` | String (JSON) | Empty | Up to 8,192 chars | Immediate | Overrides prices and discounts for individual paid cosmetics. See the example below. |
 | `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `board_santa_christmas`, `cellskin_frost`, `avatar_robo`. |
 | `default_board_theme_id` | String | `board_classic_teal` | Shipped board theme ID (≤ 64 chars) | Immediate | Sets the app and board theme for players who follow the default. Use `board_santa_christmas` for Christmas or `board_deep_ocean` for Deep Ocean. Blank or unknown IDs fall back to Classic Teal. |
 | `new_theme_enabled` | Boolean | `false` | — | Immediate | Lists Santa Christmas (`board_santa_christmas`) in the Store for 10 Gems. Owners can still see and equip it after the flag is turned off. |
+
+Use `store_item_offers` to configure normal prices and save discount values. Set `store_discounts_enabled` to `true` to activate the saved discounts. Turning it off restores the normal prices without clearing the offers.
+
+```json
+{
+  "board_santa_christmas": {"price_gems": 10, "discount_percent": 30},
+  "board_deep_ocean": {"price_gems": 12, "final_price_gems": 8},
+  "cellskin_frost": {"discount_percent": 25},
+  "avatar_robo": {"price_gems": 18}
+}
+```
+
+- `price_gems` changes the list price (0–1,000). Omit it to use the catalog price.
+- `discount_percent` takes 0–100 off the list price. The final charge is rounded
+  up to a whole Gem. `final_price_gems` sets an exact final charge instead and
+  takes precedence when it is between zero and the list price.
+- A paid cosmetic priced at zero can be claimed permanently during the offer.
+  Unknown IDs and invalid values fall back to normal catalog pricing. Purchases
+  use the existing client-side Store settlement flow.
 
 The configured default is available for free while active, even if its Store
 release flag is off. This does not grant ownership. Explicit saved choices,

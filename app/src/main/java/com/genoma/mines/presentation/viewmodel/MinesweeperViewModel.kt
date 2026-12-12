@@ -18,6 +18,7 @@ import com.genoma.mines.core.economy.LuckRoulette
 import com.genoma.mines.core.economy.LuckPrizeType
 import com.genoma.mines.core.economy.RewardedAdPlacement
 import com.genoma.mines.core.economy.SettlementPlan
+import com.genoma.mines.core.economy.StorePricing
 import com.genoma.mines.core.remoteconfig.RemoteConfigSnapshot
 import com.genoma.mines.economy.toAdCapConfig
 import com.genoma.mines.home.ui.LuckSpinResultUi
@@ -617,7 +618,7 @@ class MinesweeperViewModel(
      * Buys [item] if needed (charge and ownership together, exactly once),
      * then applies it. Owned items are applied for free.
      */
-    fun purchaseOrEquipStoreItem(item: StoreItem) {
+    fun purchaseOrEquipStoreItem(item: StoreItem, displayedPrice: Int) {
         if (_isPurchasing.value) return
         _isPurchasing.value = true
 
@@ -633,7 +634,15 @@ class MinesweeperViewModel(
                 val owned = item.price <= 0 || item.id in ownedStoreItemIds.value
 
                 if (!owned) {
-                    when (val result = storePurchases.purchase(item.id, item.price)) {
+                    val config = remoteConfig
+                    val price = StorePricing.quote(
+                        config.storeItemOffersJson, item.id, item.price, config.storeDiscountsEnabled
+                    ).finalPrice
+                    if (displayedPrice != price) {
+                        _redeemResultMessage.value = "The Store price changed. Check the new price and try again."
+                        return@launch
+                    }
+                    when (val result = storePurchases.purchase(item.id, price)) {
                         StorePurchaseResult.Purchased ->
                             _redeemResultMessage.value = "${item.name} is yours!"
 

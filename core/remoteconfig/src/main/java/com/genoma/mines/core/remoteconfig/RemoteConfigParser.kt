@@ -68,6 +68,8 @@ object RemoteConfigParser {
         const val EVENT_BANNER_TEXT = "event_banner_text"
 
         const val STORE_FEATURED_ITEM = "store_featured_item"
+        const val STORE_ITEM_OFFERS = "store_item_offers"
+        const val STORE_DISCOUNTS_ENABLED = "store_discounts_enabled"
         const val DEFAULT_BOARD_THEME_ID = "default_board_theme_id"
         const val NEW_THEME_ENABLED = "new_theme_enabled"
         const val TOURNAMENT_ENABLED = "tournament_enabled"
@@ -127,6 +129,8 @@ object RemoteConfigParser {
         Keys.EVENT_BANNER_ENABLED to D.eventBannerEnabled,
         Keys.EVENT_BANNER_TEXT to D.eventBannerText,
         Keys.STORE_FEATURED_ITEM to D.storeFeaturedItem,
+        Keys.STORE_ITEM_OFFERS to D.storeItemOffersJson,
+        Keys.STORE_DISCOUNTS_ENABLED to D.storeDiscountsEnabled,
         Keys.DEFAULT_BOARD_THEME_ID to D.defaultBoardThemeId,
         Keys.NEW_THEME_ENABLED to D.newThemeEnabled,
         Keys.TOURNAMENT_ENABLED to D.tournamentEnabled,
@@ -246,6 +250,8 @@ object RemoteConfigParser {
                 Ranges.MAX_BANNER_LENGTH
             ),
 
+            storeDiscountsEnabled = reader.bool(Keys.STORE_DISCOUNTS_ENABLED, D.storeDiscountsEnabled),
+            storeItemOffersJson = reader.string(Keys.STORE_ITEM_OFFERS, D.storeItemOffersJson, 8_192, truncate = false),
             storeFeaturedItem = reader.string(
                 Keys.STORE_FEATURED_ITEM,
                 D.storeFeaturedItem,

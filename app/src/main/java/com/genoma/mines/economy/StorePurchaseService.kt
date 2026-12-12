@@ -58,7 +58,7 @@ class StorePurchaseService(
     }
 
     private suspend fun purchaseForGuest(itemId: String, price: Int): StorePurchaseResult {
-        if (price <= 0 || guestStore.isOwned(itemId)) return StorePurchaseResult.AlreadyOwned
+        if (guestStore.isOwned(itemId)) return StorePurchaseResult.AlreadyOwned
 
         return when (
             guestWallet.chargeOnce(
@@ -107,7 +107,7 @@ class StorePurchaseService(
                 return@runTransaction StorePurchaseResult.AlreadyOwned
             }
 
-            when (val decision = CosmeticPurchaseRules.decide(itemId in owned, price, gems)) {
+            when (val decision = CosmeticPurchaseRules.decide(itemId in owned, price, gems, grantFreeItem = true)) {
                 CosmeticPurchaseDecision.AlreadyOwned -> StorePurchaseResult.AlreadyOwned
 
                 is CosmeticPurchaseDecision.InsufficientGems ->

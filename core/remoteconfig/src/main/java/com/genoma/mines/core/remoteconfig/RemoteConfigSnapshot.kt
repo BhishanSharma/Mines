@@ -54,6 +54,8 @@ data class RemoteConfigSnapshot(
     val eventBannerText: String = "",
 
     val storeFeaturedItem: String = "",
+    val storeItemOffersJson: String = "",
+    val storeDiscountsEnabled: Boolean = false,
     val defaultBoardThemeId: String = "board_classic_teal",
     val newThemeEnabled: Boolean = false,
     val tournamentEnabled: Boolean = false,

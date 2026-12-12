@@ -4,6 +4,9 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -19,7 +22,8 @@ fun BottomNavbar(
     onHome: () -> Unit,
     onOpenSTORE: () -> Unit,
     onOpenAchievements: () -> Unit,
-    onOpenMoreGames: () -> Unit
+    onOpenMoreGames: () -> Unit,
+    storeOfferLive: Boolean = false
 ) {
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -37,10 +41,20 @@ fun BottomNavbar(
                     }
                 },
                 icon = {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label
-                    )
+                    if (item == BottomNavItem.STORE && storeOfferLive) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ) { Text("%") }
+                            }
+                        ) {
+                            Icon(item.icon, contentDescription = "Store, offer live")
+                        }
+                    } else {
+                        Icon(item.icon, contentDescription = item.label)
+                    }
                 },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,

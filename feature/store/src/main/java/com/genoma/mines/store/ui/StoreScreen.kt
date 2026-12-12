@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.genoma.mines.core.economy.ConversionRules
+import com.genoma.mines.core.economy.StorePriceQuote
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.GridView
@@ -91,6 +92,8 @@ private object StoreSpacing {
 @Composable
 fun StoreScreen(
     items: List<StoreItem> = StoreCatalog.allItems,
+    prices: Map<String, StorePriceQuote> = emptyMap(),
+    offerLive: Boolean = false,
     ownedItemIds: Set<String> = emptySet(),
     trialItemIds: Set<String> = emptySet(),
     equippedBoardThemeId: String = "board_classic_teal",
@@ -104,7 +107,7 @@ fun StoreScreen(
     nextUnlockMillis: Long? = null,
     onRedeemClick: (Int) -> Unit = {},
     onConvertGemToCoinsClick: (Int) -> Unit = {},
-    onItemClick: (StoreItem) -> Unit = {},
+    onItemClick: (StoreItem, Int) -> Unit = { _, _ -> },
     onBack: () -> Unit = {},
     // Store item id of the equipped premium avatar, if any.
     equippedAvatarStoreItemId: String? = null,
@@ -214,6 +217,27 @@ fun StoreScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
+                if (offerLive) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = StoreSpacing.rowGap),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Column {
+                                Text("Offer live", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Get discounted prices on select items.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
                 StoreCategory.entries.filter { categoryFilter == null || it == categoryFilter }.forEach { category ->
                     // The featured item leads its category.
                     val categoryItems = items
@@ -233,8 +257,10 @@ fun StoreScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(StoreSpacing.rowGap)) {
                             categoryItems.forEach { item ->
                                 val isDefault = item.id == defaultBoardThemeId
+                                val quote = prices[item.id] ?: StorePriceQuote(item.price, item.price)
+                                val showOffer = !isDefault && item.id !in ownedItemIds && item.price > 0
                                 val state = StoreItemStates.resolve(
-                                    price = item.price,
+                                    price = quote.finalPrice,
                                     owned = isDefault || ownedItemIds.contains(item.id),
                                     equipped = when (item) {
                                         is BoardThemeItem -> equippedBoardThemeId == item.id
@@ -251,8 +277,10 @@ fun StoreScreen(
                                     state = state,
                                     featured = item.id == featuredItemId,
                                     isTrial = item.id in trialItemIds,
+                                    quote = quote,
+                                    showOffer = showOffer,
                                     enabled = !isBusy,
-                                    onClick = { onItemClick(item) },
+                                    onClick = { onItemClick(item, quote.finalPrice) },
                                     onUnequip = { onUnequip(item) }
                                 )
                             }
@@ -427,6 +455,8 @@ private fun StoreItemRow(
     state: StoreItemState,
     featured: Boolean,
     isTrial: Boolean,
+    quote: StorePriceQuote,
+    showOffer: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     onUnequip: () -> Unit
@@ -481,6 +511,13 @@ private fun StoreItemRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (showOffer && quote.finalPrice < quote.price) {
+                    Text(
+                        text = "${quote.price} Gems → ${quote.finalPrice} Gems",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (state.canUnequip) {
                     TextButton(
                         onClick = onUnequip,
@@ -496,7 +533,8 @@ private fun StoreItemRow(
 
             PriceBadge(
                 state = state,
-                price = item.price
+                price = quote.finalPrice,
+                isFreeClaim = showOffer && quote.finalPrice == 0
             )
         }
     }
@@ -646,7 +684,8 @@ private fun RoboAvatarPreview(modifier: Modifier = Modifier) {
 @Composable
 private fun PriceBadge(
     state: StoreItemState,
-    price: Int
+    price: Int,
+    isFreeClaim: Boolean
 ) {
     when (state.action) {
         StoreItemAction.APPLIED -> StatusChip(
@@ -656,7 +695,7 @@ private fun PriceBadge(
         )
 
         StoreItemAction.APPLY -> StatusChip(
-            text = "Apply",
+            text = if (isFreeClaim) "Claim free" else "Apply",
             container = MaterialTheme.colorScheme.surfaceVariant,
             content = MaterialTheme.colorScheme.primary
         )
