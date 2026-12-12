@@ -58,9 +58,9 @@ class FirestoreStoreRepository(
         return ownedItemIds?.contains(itemId) == true
     }
 
-    suspend fun equipAvatar(uid: String, avatarId: String) {
+    suspend fun equipAvatar(uid: String, avatarId: String?) {
         userDoc(uid).set(
-            mapOf("equippedAvatarId" to avatarId),
+            mapOf("equippedAvatarId" to (avatarId ?: FieldValue.delete())),
             SetOptions.merge()
         ).await()
     }

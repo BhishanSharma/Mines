@@ -74,6 +74,7 @@ import com.genoma.mines.home.ui.HomeScreen
 import com.genoma.mines.home.ui.displayName
 import com.genoma.mines.game.ui.HowToPlayScreen
 import com.genoma.mines.auth.ui.LoginScreen
+import com.genoma.mines.profile.domain.AvatarOption
 import com.genoma.mines.profile.ui.ProfileScreen
 import com.genoma.mines.settings.ui.SettingsScreen
 import com.genoma.mines.store.ui.StoreScreen
@@ -347,14 +348,15 @@ fun MinesweeperApp(
 
         val guestOwnedItemIds = guestStoreDataStore.ownedItemIds.first()
         val guestSelectedThemeId = guestStoreDataStore.equippedBoardThemeId.first()
-        if (guestOwnedItemIds.isNotEmpty() || guestSelectedThemeId != null) {
+        val guestSelectedAvatarId = guestStoreDataStore.equippedAvatarId.first()
+        if (guestOwnedItemIds.isNotEmpty() || guestSelectedThemeId != null || guestSelectedAvatarId != null) {
             try {
                 firestoreStoreRepository.migrateGuestStoreItems(
                     uid = uid,
                     ownedItemIds = guestOwnedItemIds,
                     equippedBoardThemeId = guestSelectedThemeId,
                     equippedCellSkinId = guestStoreDataStore.equippedCellSkinId.first(),
-                    equippedAvatarId = guestStoreDataStore.equippedAvatarId.first()
+                    equippedAvatarId = guestSelectedAvatarId
                 )
                 guestStoreDataStore.clear()
             } catch (_: Exception) {
@@ -474,7 +476,10 @@ fun MinesweeperApp(
     val isNewBestTime by viewModel.isNewBestTime.collectAsState()
     val previousBestSeconds by viewModel.previousBestSeconds.collectAsState()
     val celebrationEvents by viewModel.celebrationEvents.collectAsState()
-    val selectedAvatar by viewModel.selectedAvatar.collectAsState()
+    val avatarChoice by viewModel.selectedAvatar.collectAsState()
+    val selectedAvatar = avatarChoice ?: AvatarOption.Default
+    val accountPhotoUrl = userProfile?.photoUrl?.takeIf { it.isNotBlank() }
+    val displayedPhotoUrl = accountPhotoUrl.takeIf { avatarChoice == null }
     val coins by viewModel.coins.collectAsState()
     val diamonds by viewModel.diamonds.collectAsState()
     val redeemStatus by viewModel.redeemStatus.collectAsState()
@@ -929,7 +934,7 @@ fun MinesweeperApp(
 
                         username = userProfile?.displayName ?: "Guest",
                         selectedAvatar = selectedAvatar,
-                        photoUrl = userProfile?.photoUrl,
+                        photoUrl = displayedPhotoUrl,
                         coins = coins,
                         gems = diamonds,
                         lifeStatus = lifeStatus,
@@ -1297,7 +1302,7 @@ fun MinesweeperApp(
                         statistics = userStatistics,
                         isLoading = statisticsLoading || historyLoading,
                         selectedAvatar = selectedAvatar,
-                        photoUrl = userProfile?.photoUrl,
+                        photoUrl = displayedPhotoUrl,
                         history = gameHistory,
                         level = levelProgress.level,
                         currentXp = levelProgress.currentXp,
@@ -1307,7 +1312,10 @@ fun MinesweeperApp(
                         bestTimeDifficultyLabel = bestTimeDifficultyLabel,
                         bestTimes = bestTimesByDifficultyLabel,
                         highlightedDifficultyLabel = bestTimeDifficultyLabel,
-                        onAvatarSelected = { avatar -> viewModel.setAvatar(avatar) },
+                        onAvatarSelected = viewModel::setAvatar,
+                        onUseGooglePhoto = if (accountPhotoUrl != null && avatarChoice != null) {
+                            { viewModel.setAvatar(null) }
+                        } else null,
                         ownedStoreItemIds = ownedStoreItemIds,
                         onOpenSettings = { screen = Screen.Settings },
                         onKeepGoingClick = {

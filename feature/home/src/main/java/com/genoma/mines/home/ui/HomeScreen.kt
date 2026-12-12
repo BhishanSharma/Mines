@@ -192,6 +192,7 @@ fun HomeScreen(
                         if (photoUrl != null) {
                             AsyncImage(
                                 model = photoUrl,
+                                error = painterResource(id = selectedAvatar.drawableRes),
                                 contentDescription = "Profile",
                                 modifier = Modifier
                                     .fillMaxSize()

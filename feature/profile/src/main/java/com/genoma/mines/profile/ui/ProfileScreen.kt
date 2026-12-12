@@ -128,6 +128,7 @@ fun ProfileScreen(
     highlightedDifficultyLabel: String = "",
 
     onAvatarSelected: (AvatarOption) -> Unit = {},
+    onUseGooglePhoto: (() -> Unit)? = null,
     // Premium avatars appear in the picker once bought in the Store.
     ownedStoreItemIds: Set<String> = emptySet(),
     onOpenSettings: () -> Unit = {},
@@ -204,6 +205,7 @@ fun ProfileScreen(
                                 if (photoUrl != null) {
                                     AsyncImage(
                                         model = photoUrl,
+                                        error = painterResource(id = selectedAvatar.drawableRes),
                                         contentDescription = "Profile picture",
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -224,30 +226,26 @@ fun ProfileScreen(
                                 }
                             }
 
-                            // Only let guests pick a stand-in avatar; Google users'
-                            // photo comes from their account and isn't editable here.
-                            if (photoUrl == null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .border(
-                                            width = 2.dp,
-                                            color = MaterialTheme.colorScheme.background,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { showAvatarPicker = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Edit,
-                                        contentDescription = "Change profile picture",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(14.dp)
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.background,
+                                        shape = CircleShape
                                     )
-                                }
+                                    .clickable { showAvatarPicker = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Change profile picture",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
 
@@ -421,6 +419,12 @@ fun ProfileScreen(
         AvatarPickerDialog(
             ownedStoreItemIds = ownedStoreItemIds,
             currentSelection = selectedAvatar,
+            onUseGooglePhoto = onUseGooglePhoto?.let { restore ->
+                {
+                    restore()
+                    showAvatarPicker = false
+                }
+            },
             onConfirm = { picked ->
                 onAvatarSelected(picked)
                 showAvatarPicker = false
@@ -817,7 +821,8 @@ private fun AvatarPickerDialog(
     currentSelection: AvatarOption,
     ownedStoreItemIds: Set<String> = emptySet(),
     onConfirm: (AvatarOption) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onUseGooglePhoto: (() -> Unit)? = null
 ) {
     // Local, unconfirmed choice — nothing is persisted (and the caller
     // isn't notified) until "Confirm" is tapped.
@@ -843,6 +848,10 @@ private fun AvatarPickerDialog(
                 Spacer(
                     modifier = Modifier.height(16.dp)
                 )
+
+                if (onUseGooglePhoto != null) {
+                    TextButton(onClick = onUseGooglePhoto) { Text("Use Google photo") }
+                }
 
                 // Rows of 3 — plain Rows rather than a lazy grid since the
                 // set is small. Premium avatars show only once owned.

@@ -15,5 +15,5 @@ interface StoreRepository {
     suspend fun equipBoardTheme(itemId: String?)
     suspend fun equipCellSkin(itemId: String)
     suspend fun unequipCellSkin()
-    suspend fun equipAvatar(avatarId: String)
+    suspend fun equipAvatar(avatarId: String?)
 }

@@ -327,9 +327,6 @@ class MinesweeperViewModel(
     private val _darkTheme = MutableStateFlow<Boolean?>(null)
     val darkTheme: StateFlow<Boolean?> = _darkTheme.asStateFlow()
 
-    private val _selectedAvatar = MutableStateFlow(AvatarOption.Default)
-    val selectedAvatar: StateFlow<AvatarOption> = _selectedAvatar.asStateFlow()
-
     private val _ownedStoreItemIds = MutableStateFlow<Set<String>>(emptySet())
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeStoreTrialIds: StateFlow<Set<String>> = storeDataStore.trialEndsAtByItem.flatMapLatest { trials ->
@@ -347,6 +344,16 @@ class MinesweeperViewModel(
     val ownedStoreItemIds: StateFlow<Set<String>> = combine(_ownedStoreItemIds, activeStoreTrialIds) { owned, active ->
         owned + active
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val selectedAvatar: StateFlow<AvatarOption?> = combine(
+        storeDataStore.equippedAvatarId,
+        settings.selectedAvatarId,
+        ownedStoreItemIds,
+        sessionManager.sessionFlow
+    ) { equipped, legacy, available, session ->
+        val id = equipped ?: legacy.takeIf { session == UserSession.Guest }
+        id?.let { AvatarOption.resolve(it, available) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val defaultBoardThemeId: StateFlow<String> = remoteConfigFlow
         .map { StoreCatalog.resolveBoardThemeId(it.defaultBoardThemeId) }
@@ -530,21 +537,6 @@ class MinesweeperViewModel(
             }
 
             launch {
-                // The equipped avatar is stored with the other cosmetics so it
-                // follows the account across devices; the older device-only
-                // setting is the fallback. Premium avatars need ownership.
-                combine(
-                    storeDataStore.equippedAvatarId,
-                    settings.selectedAvatarId,
-                    ownedStoreItemIds
-                ) { equipped, legacy, owned ->
-                    AvatarOption.resolve(equipped ?: legacy, owned)
-                }.collect { avatar ->
-                    _selectedAvatar.value = avatar
-                }
-            }
-
-            launch {
                 storeDataStore.ownedItemIds.collect {
                     _ownedStoreItemIds.value = it
                 }
@@ -597,19 +589,18 @@ class MinesweeperViewModel(
         }
     }
 
-    fun setAvatar(avatar: AvatarOption) {
-        if (!avatar.isUsableWith(ownedStoreItemIds.value)) {
+    fun setAvatar(avatar: AvatarOption?) {
+        if (avatar != null && !avatar.isUsableWith(ownedStoreItemIds.value)) {
             _redeemResultMessage.value = "Buy this avatar in the Store first."
             return
         }
 
-        _selectedAvatar.value = avatar
         viewModelScope.launch {
-            settings.setSelectedAvatarId(avatar.id)
             try {
-                storeDataStore.equipAvatar(avatar.id)
+                storeDataStore.equipAvatar(avatar?.id)
             } catch (exception: Exception) {
-                Log.w(TAG, "Couldn't save the avatar to the account", exception)
+                Log.w(TAG, "Couldn't save profile picture", exception)
+                _redeemResultMessage.value = "Couldn't save your profile picture. Please try again."
             }
         }
     }
@@ -678,8 +669,6 @@ class MinesweeperViewModel(
             is BoardThemeItem -> storeDataStore.equipBoardTheme(item.id)
             is CellSkinItem -> storeDataStore.equipCellSkin(item.id)
             is AvatarStoreItem -> AvatarOption.forStoreItem(item.id)?.let { avatar ->
-                _selectedAvatar.value = avatar
-                settings.setSelectedAvatarId(avatar.id)
                 storeDataStore.equipAvatar(avatar.id)
             }
         }
@@ -724,8 +713,6 @@ class MinesweeperViewModel(
     }
 
     private suspend fun resetAvatar() {
-        _selectedAvatar.value = AvatarOption.Default
-        settings.setSelectedAvatarId(AvatarOption.Default.id)
         storeDataStore.equipAvatar(AvatarOption.Default.id)
     }
 

@@ -54,9 +54,10 @@ class StoreDataStore(private val context: Context) : StoreRepository {
         prefs[EQUIPPED_AVATAR]
     }
 
-    override suspend fun equipAvatar(avatarId: String) {
+    override suspend fun equipAvatar(avatarId: String?) {
         context.storeDataStore.edit { prefs ->
-            prefs[EQUIPPED_AVATAR] = avatarId
+            if (avatarId == null) prefs.remove(EQUIPPED_AVATAR)
+            else prefs[EQUIPPED_AVATAR] = avatarId
         }
     }
 

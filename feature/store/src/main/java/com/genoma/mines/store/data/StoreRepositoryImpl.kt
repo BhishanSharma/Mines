@@ -54,7 +54,7 @@ class StoreRepositoryImpl(
     override val equippedAvatarId: Flow<String?> =
         storeSnapshot.map { it.equippedAvatarId }
 
-    override suspend fun equipAvatar(avatarId: String) {
+    override suspend fun equipAvatar(avatarId: String?) {
         when (val session = sessionManager.currentSession) {
             is UserSession.Authenticated -> firestoreStore.equipAvatar(session.firebaseUid, avatarId)
             UserSession.Guest -> guestStore.equipAvatar(avatarId)
