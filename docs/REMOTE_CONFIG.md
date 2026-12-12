@@ -31,6 +31,7 @@ defaults, allowed ranges and when each change takes effect.
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
 | `tournament_enabled` | Boolean | `false` | — | Immediate | Shows the Tournament icon on Home when enabled. Turning it off also returns players from Tournament to Home. |
+| `delete_account_enabled` | Boolean | `true` | — | Immediate | Shows Delete Account in Settings for signed-in players. Turning it off also dismisses an open confirmation. |
 | `maintenance_mode` | Boolean | `false` | — | Immediate | Disables **Start Game** and shows a maintenance card on Home. A game already in progress is never interrupted. |
 | `maintenance_message` | String | "The game is temporarily unavailable. Please try again soon." | ≤ 300 chars; blank → default | Immediate | Text of the maintenance card and toast. |
 | `event_banner_enabled` | Boolean | `false` | — | Immediate | Shows the event banner on Home (only if the text is not blank). |

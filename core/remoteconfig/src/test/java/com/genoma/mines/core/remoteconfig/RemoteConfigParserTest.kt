@@ -58,6 +58,13 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun `delete account visibility defaults on and can be turned off remotely`() {
+        assertTrue(parse().snapshot.deleteAccountEnabled)
+        assertFalse(parse(Keys.DELETE_ACCOUNT_ENABLED to "false").snapshot.deleteAccountEnabled)
+        assertTrue(parse(Keys.DELETE_ACCOUNT_ENABLED to "true").snapshot.deleteAccountEnabled)
+    }
+
+    @Test
     fun `malformed numbers fall back to defaults instead of zero`() {
         val parsed = parse(
             Keys.EASY_WIN_REWARD to "fifty",

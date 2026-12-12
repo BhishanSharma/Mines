@@ -1092,6 +1092,7 @@ fun MinesweeperApp(
                         },
 
                         isDeletingAccount = isDeletingAccount,
+                        deleteAccountEnabled = remoteConfig.deleteAccountEnabled,
 
                         onHowToPlayClick = {
                             screen = Screen.HowToPlay

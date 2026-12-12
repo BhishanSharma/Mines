@@ -92,12 +92,14 @@ fun SettingsScreen(
     onBack: () -> Unit,
     // Shown only where a consent message applies (UMP privacy options).
     onPrivacyOptionsClick: (() -> Unit)? = null,
-    onWalletHistoryClick: (() -> Unit)? = null
+    onWalletHistoryClick: (() -> Unit)? = null,
+    deleteAccountEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val appVersion = getInstalledAppVersion(context)
 
-    var showDeleteConfirmation by remember {
+    val canShowDeleteAccount = isSignedIn && deleteAccountEnabled
+    var showDeleteConfirmation by remember(canShowDeleteAccount) {
         mutableStateOf(false)
     }
 
@@ -345,7 +347,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (isSignedIn) {
+            if (canShowDeleteAccount) {
 
                 Spacer(
                     modifier = Modifier.height(
@@ -375,7 +377,7 @@ fun SettingsScreen(
         }
     }
 
-    if (showDeleteConfirmation) {
+    if (canShowDeleteAccount && showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = {
                 if (!isDeletingAccount) {
