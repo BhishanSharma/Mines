@@ -22,8 +22,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -31,10 +31,10 @@ import kotlin.math.sin
 fun SantaChristmasBackdrop(
     modifier: Modifier = Modifier,
     animateLights: Boolean = false,
-    showSleigh: Boolean = false
+    sleighTopPx: Float? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val scene = rememberChristmasPhase(animateLights || showSleigh, if (showSleigh) 11_000 else 18_000)
+    val scene = rememberChristmasPhase(animateLights || sleighTopPx != null, if (sleighTopPx != null) 11_000 else 18_000)
     Canvas(modifier) {
         drawRect(Brush.verticalGradient(listOf(colors.primaryContainer, colors.background, colors.background)))
         val wire = Path().apply {
@@ -57,13 +57,12 @@ fun SantaChristmasBackdrop(
         drawCircle(ribbonColor, size.width * 0.26f, Offset(size.width, size.height * 0.92f))
         val phase = scene?.value ?: 0.42f
         if (animateLights) drawSnow(phase, colors.primary)
-        if (showSleigh) drawChristmasFlight(phase, moving = scene != null)
+        if (sleighTopPx != null) drawChristmasFlight(phase, moving = scene != null, topPx = sleighTopPx)
     }
 }
 
 
 private val evergreen = Color(0xFF176447)
-private val pine = Color(0xFF25805B)
 private val gold = Color(0xFFFFCC65)
 private val cranberry = Color(0xFFBD243B)
 private val cream = Color(0xFFFFF6EB)
@@ -75,44 +74,91 @@ fun SantaChristmasArtwork(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val unit = size.minDimension / 240f
         scale(unit, unit, pivot = Offset.Zero) {
-            drawCircle(Color(0xFFFFE6DF), 100f, Offset(120f, 120f))
-            drawOval(Color(0xFFE9C0B8), Offset(34f, 188f), Size(172f, 21f))
-            drawRoundRect(deerBrown, Offset(109f, 151f), Size(22f, 47f), CornerRadius(4f))
-            repeat(3) { tier ->
-                val top = 34f + tier * 36f
-                val spread = 39f + tier * 15f
-                drawPath(Path().apply {
-                    moveTo(120f, top)
-                    quadraticTo(124f - spread / 2f, top + 44f, 120f - spread, top + 61f)
-                    quadraticTo(120f, top + 72f, 120f + spread, top + 61f)
-                    quadraticTo(116f + spread / 2f, top + 44f, 120f, top)
+            // A soft light spill anchors the tree to the same scene as the falling snow.
+            drawOval(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFFFC786).copy(alpha = 0.23f), Color.Transparent),
+                    center = Offset(120f, 213f),
+                    radius = 91f
+                ),
+                topLeft = Offset(23f, 194f),
+                size = Size(194f, 39f)
+            )
+            drawRoundRect(Color(0xFF624233), Offset(110f, 170f), Size(20f, 43f), CornerRadius(4f))
+
+            // Draw lower branches first so the shorter boughs overlap naturally.
+            for (tier in 4 downTo 0) {
+                val top = 27f + tier * 26f
+                val spread = 26f + tier * 13.5f
+                val skirt = top + 66f
+                val crown = 120f + if (tier % 2 == 0) -2f else 2f
+                val branches = Path().apply {
+                    moveTo(crown, top)
+                    for (side in listOf(-1f, 1f)) {
+                        val edge = 120f + spread * side
+                        if (side < 0f) {
+                            quadraticTo(crown - spread * 0.30f, top + 30f, edge, skirt - 8f)
+                            lineTo(edge + 12f, skirt - 7f)
+                            lineTo(edge + 8f, skirt)
+                            lineTo(edge + 27f, skirt - 3f)
+                            lineTo(edge + 22f, skirt + 4f)
+                            quadraticTo(120f, skirt + 13f, 240f - edge - 22f, skirt + 4f)
+                        } else {
+                            lineTo(edge - 27f, skirt - 3f)
+                            lineTo(edge - 8f, skirt)
+                            lineTo(edge - 12f, skirt - 7f)
+                            lineTo(edge, skirt - 8f)
+                            quadraticTo(crown + spread * 0.32f, top + 31f, crown, top)
+                        }
+                    }
                     close()
-                }, if (tier == 1) pine else evergreen)
-                drawPath(Path().apply {
-                    moveTo(118f - spread * 0.57f, top + 48f)
-                    quadraticTo(116f, top + 64f, 121f + spread * 0.57f, top + 48f)
-                }, gold, style = Stroke(2f))
-                repeat(5) { bulb ->
-                    val at = Offset(120f + (bulb - 2) * spread * 0.27f, top + 49f + (2 - abs(bulb - 2)) * 3f)
-                    val twinkle = (0.75f + 0.25f * sin(((light?.value ?: 0f) * 2f * PI + bulb + tier))).toFloat()
-                    val bulbColor = if ((bulb + tier) % 2 == 0) gold else Color(0xFFFF7485)
-                    drawCircle(bulbColor.copy(alpha = twinkle * 0.32f), 7f, at)
-                    drawCircle(bulbColor.copy(alpha = twinkle), 3.3f, at)
                 }
+                drawPath(
+                    branches,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF3E976D), evergreen, Color(0xFF0D4032)),
+                        start = Offset(crown - spread * 0.54f, top + 31f),
+                        end = Offset(crown + spread * 0.62f, skirt)
+                    )
+                )
+            }
+
+            repeat(4) { row ->
+                val y = 75f + row * 29f
+                val half = 21f + row * 13f
+                val sag = 11f + row * 2f
+                val garland = Path().apply {
+                    moveTo(120f - half, y)
+                    quadraticTo(120f, y + sag * 2f, 120f + half, y + 2f)
+                }
+                drawPath(garland, gold.copy(alpha = 0.68f), style = Stroke(1.65f))
+                repeat(5) { bulb ->
+                    val t = (bulb + 0.5f) / 5f
+                    val at = Offset(120f - half + half * 2f * t, y + 4f * sag * t * (1f - t))
+                    val twinkle = (0.78 + 0.22 * sin((light?.value ?: 0f) * 2 * PI + bulb + row)).toFloat()
+                    val bulbColor = if ((bulb + row) % 3 == 0) Color(0xFFFF8395) else gold
+                    drawCircle(bulbColor.copy(alpha = twinkle * 0.3f), 6f, at)
+                    drawCircle(bulbColor.copy(alpha = twinkle), 2.9f, at)
+                }
+            }
+
+            listOf(Offset(110f, 92f), Offset(136f, 119f), Offset(102f, 150f), Offset(151f, 176f), Offset(89f, 186f)).forEach { ornament ->
+                drawCircle(cranberry, 4.8f, ornament)
+                drawCircle(cream.copy(alpha = 0.76f), 1.3f, ornament - Offset(1.5f, 1.6f))
             }
             drawPath(Path().apply {
                 repeat(10) { point ->
                     val angle = point * PI / 5 - PI / 2
                     val radius = if (point % 2 == 0) 13f else 6f
                     val x = 120f + cos(angle).toFloat() * radius
-                    val y = 34f + sin(angle).toFloat() * radius
+                    val y = 27f + sin(angle).toFloat() * radius
                     if (point == 0) moveTo(x, y) else lineTo(x, y)
                 }
                 close()
             }, gold)
-            drawGift(Offset(46f, 172f), 37f, cranberry, cream)
-            drawGift(Offset(77f, 189f), 24f, gold, cranberry)
-            drawGift(Offset(154f, 177f), 38f, cranberry, gold)
+            drawGift(Offset(44f, 183f), 37f, cranberry, cream)
+            drawGift(Offset(76f, 204f), 24f, gold, cranberry)
+            drawGift(Offset(155f, 189f), 38f, cranberry, gold)
         }
     }
 }
@@ -147,9 +193,10 @@ private fun DrawScope.drawSnow(phase: Float, snow: Color) {
     }
 }
 
-private fun DrawScope.drawChristmasFlight(phase: Float, moving: Boolean) {
+private fun DrawScope.drawChristmasFlight(phase: Float, moving: Boolean, topPx: Float) {
     val unit = size.minDimension / 410f
-    val skyY = size.height * 0.19f
+    // Clear the controls even at the top of the sleigh's bob.
+    val skyY = topPx + 8.dp.toPx() + 55f * unit
     val travel = size.width + 300f * unit
     val x = if (moving) phase * travel - 282f * unit else size.width * 0.08f
     val y = skyY + sin(phase * 2f * PI).toFloat() * 9f * unit

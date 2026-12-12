@@ -88,6 +88,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -187,7 +190,11 @@ fun GameScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    var sceneTop by remember { mutableFloatStateOf(0f) }
+    var controlsBottom by remember { mutableStateOf<Float?>(null) }
+    val christmas = themeVariant == MinesThemeVariant.SANTA_CHRISTMAS
+    val scenePosition = if (christmas) Modifier.onGloballyPositioned { sceneTop = it.positionInRoot().y } else Modifier
+    Box(modifier = Modifier.fillMaxSize().then(scenePosition)) {
         GameSceneBackground(themeVariant = themeVariant, modifier = Modifier.fillMaxSize())
 
         // Classic Teal's own ambient scene, in its calm "focus" style so it
@@ -199,8 +206,11 @@ fun GameScreen(
             )
         }
 
-        if (themeVariant == MinesThemeVariant.SANTA_CHRISTMAS) {
-            SantaChristmasBackdrop(modifier = Modifier.fillMaxSize(), showSleigh = true)
+        if (christmas) {
+            SantaChristmasBackdrop(
+                modifier = Modifier.fillMaxSize(),
+                sleighTopPx = controlsBottom?.let { it - sceneTop }
+            )
         }
 
         // Behind the board and result banner, not over them: it frames the
@@ -244,7 +254,10 @@ fun GameScreen(
                     elapsedSeconds = elapsedSeconds,
                     isFlagMode = isFlagMode,
                     enabled = status == GameStatus.PLAYING,
-                    onToggleFlagMode = { isFlagMode = !isFlagMode }
+                    onToggleFlagMode = { isFlagMode = !isFlagMode },
+                    modifier = if (christmas) Modifier.onGloballyPositioned {
+                        controlsBottom = it.positionInRoot().y + it.size.height
+                    } else Modifier
                 )
 
                 Spacer(
@@ -451,10 +464,11 @@ private fun GameStatusBar(
     elapsedSeconds: Int,
     isFlagMode: Boolean,
     enabled: Boolean,
-    onToggleFlagMode: () -> Unit
+    onToggleFlagMode: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
