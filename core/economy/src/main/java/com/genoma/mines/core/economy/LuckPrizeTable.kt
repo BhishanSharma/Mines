@@ -3,6 +3,32 @@ package com.genoma.mines.core.economy
 import org.json.JSONArray
 import kotlin.random.Random
 
+object LuckRoulette {
+    const val SLOT_COUNT = 24
+    val coinAmounts = 5..500
+    val gemAmounts = 1..3
+
+    data class Outcome(val slotIndex: Int, val type: LuckPrizeType, val amount: Int) {
+        fun toSettlementPlan(): SettlementPlan = when (type) {
+            LuckPrizeType.COINS -> SettlementPlan(coinCredit = amount)
+            LuckPrizeType.GEMS -> SettlementPlan(gemCredit = amount)
+            LuckPrizeType.NONE -> SettlementPlan()
+        }
+    }
+
+    fun isRewardSlot(index: Int): Boolean = index % 2 == 0
+
+    fun draw(random: Random = Random.Default): Outcome {
+        val slot = random.nextInt(SLOT_COUNT)
+        if (!isRewardSlot(slot)) return Outcome(slot, LuckPrizeType.NONE, 0)
+        return if (random.nextBoolean()) {
+            Outcome(slot, LuckPrizeType.COINS, random.nextInt(coinAmounts.first, coinAmounts.last + 1))
+        } else {
+            Outcome(slot, LuckPrizeType.GEMS, random.nextInt(gemAmounts.first, gemAmounts.last + 1))
+        }
+    }
+}
+
 enum class LuckPrizeType {
     COINS,
     GEMS,

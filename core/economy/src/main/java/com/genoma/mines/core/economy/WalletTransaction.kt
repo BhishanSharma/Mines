@@ -45,15 +45,20 @@ data class PendingSettlement(
     val owner: String,
     val type: WalletTransactionType,
     val plan: SettlementPlan,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val storeItemId: String? = null
 ) {
     init {
         require(id.isNotBlank() && id.none { it == FIELD_SEPARATOR || it == '\n' })
+        require(storeItemId == null || (type == WalletTransactionType.LUCK_SPIN && storeItemId.matches(Regex("[a-z0-9_]{1,64}"))))
         require(owner.isNotBlank() && owner.none { it == FIELD_SEPARATOR || it == '\n' })
     }
 
+    val storeTrialEndsAtMillis: Long get() = createdAtMillis + STORE_TRIAL_MILLIS
+
     companion object {
         const val GUEST_OWNER = "guest"
+        const val STORE_TRIAL_MILLIS = 3L * 24 * 60 * 60 * 1000
         internal const val FIELD_SEPARATOR = '|'
     }
 }
@@ -79,7 +84,7 @@ object EconomyCodec {
                 item.plan.lifeDebit,
                 item.plan.lifeCredit,
                 item.createdAtMillis
-            ).joinToString(SEP.toString())
+            ).let { fields -> item.storeItemId?.let { fields + it } ?: fields }.joinToString(SEP.toString())
         }
 
     fun decodeSettlements(raw: String?): List<PendingSettlement> {
@@ -88,7 +93,7 @@ object EconomyCodec {
         return raw.lineSequence().mapNotNull { line ->
             runCatching {
                 val f = line.split(SEP)
-                if (f.size != 10) return@runCatching null
+                if (f.size !in 10..11) return@runCatching null
 
                 PendingSettlement(
                     id = f[0],
@@ -102,7 +107,8 @@ object EconomyCodec {
                         lifeDebit = f[7].toInt(),
                         lifeCredit = f[8].toInt()
                     ),
-                    createdAtMillis = f[9].toLong()
+                    createdAtMillis = f[9].toLong(),
+                    storeItemId = f.getOrNull(10)
                 )
             }.getOrNull()
         }.toList()

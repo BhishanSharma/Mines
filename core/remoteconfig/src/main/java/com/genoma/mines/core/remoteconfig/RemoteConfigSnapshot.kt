@@ -29,6 +29,8 @@ data class RemoteConfigSnapshot(
     val rewardedAdBonusEnabled: Boolean = true,
 
     val luckAdEnabled: Boolean = false,
+    val luckAdStoreItemIds: String = "",
+    val luckAdStoreItemChancePercent: Int = 0,
     val luckAdCoinReward: Int = 0,
     val luckAdGemReward: Int = 0,
     val luckAdCoinProbability: Double = 0.0,

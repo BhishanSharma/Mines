@@ -45,6 +45,8 @@ object RemoteConfigParser {
         const val REWARDED_AD_BONUS_ENABLED = "rewarded_ad_bonus_enabled"
 
         const val LUCK_AD_ENABLED = "luck_ad_enabled"
+        const val LUCK_AD_STORE_ITEM_IDS = "luck_ad_store_item_ids"
+        const val LUCK_AD_STORE_ITEM_CHANCE_PERCENT = "luck_ad_store_item_chance_percent"
         const val LUCK_AD_COIN_REWARD = "luck_ad_coin_reward"
         const val LUCK_AD_GEM_REWARD = "luck_ad_gem_reward"
         const val LUCK_AD_COIN_PROBABILITY = "luck_ad_coin_probability"
@@ -106,6 +108,8 @@ object RemoteConfigParser {
         Keys.REWARDED_AD_BONUS to D.rewardedAdBonus.toLong(),
         Keys.REWARDED_AD_BONUS_ENABLED to D.rewardedAdBonusEnabled,
         Keys.LUCK_AD_ENABLED to D.luckAdEnabled,
+        Keys.LUCK_AD_STORE_ITEM_IDS to D.luckAdStoreItemIds,
+        Keys.LUCK_AD_STORE_ITEM_CHANCE_PERCENT to D.luckAdStoreItemChancePercent.toLong(),
         Keys.LUCK_AD_COIN_REWARD to D.luckAdCoinReward.toLong(),
         Keys.LUCK_AD_GEM_REWARD to D.luckAdGemReward.toLong(),
         Keys.LUCK_AD_COIN_PROBABILITY to D.luckAdCoinProbability,
@@ -164,6 +168,8 @@ object RemoteConfigParser {
             ),
 
             luckAdEnabled = reader.bool(Keys.LUCK_AD_ENABLED, D.luckAdEnabled),
+            luckAdStoreItemIds = reader.string(Keys.LUCK_AD_STORE_ITEM_IDS, D.luckAdStoreItemIds, 1_024, truncate = false),
+            luckAdStoreItemChancePercent = reader.int(Keys.LUCK_AD_STORE_ITEM_CHANCE_PERCENT, D.luckAdStoreItemChancePercent, 0..100),
             luckAdCoinReward = reader.int(
                 Keys.LUCK_AD_COIN_REWARD,
                 D.luckAdCoinReward,

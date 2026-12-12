@@ -12,6 +12,15 @@ class FirestoreStoreRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
 
+    companion object {
+        const val TRIALS_FIELD = "storeTrialEndsAt"
+
+        fun trialEndsAtByItem(snapshot: com.google.firebase.firestore.DocumentSnapshot?): Map<String, Long> =
+            (snapshot?.get(TRIALS_FIELD) as? Map<*, *>)?.mapNotNull { (key, value) ->
+                if (key is String && value is Long) key to value else null
+            }?.toMap().orEmpty()
+    }
+
     private fun userDoc(uid: String) = firestore.collection("users").document(uid)
 
     /** Live owned items + equipped selections, updating in real time as they change server-side. */
@@ -32,7 +41,8 @@ class FirestoreStoreRepository(
                     ownedItemIds = ownedItemIds,
                     equippedBoardThemeId = snapshot?.getString("equippedBoardThemeId"),
                     equippedCellSkinId = snapshot?.getString("equippedCellSkinId"),
-                    equippedAvatarId = snapshot?.getString("equippedAvatarId")
+                    equippedAvatarId = snapshot?.getString("equippedAvatarId"),
+                    trialEndsAtByItem = trialEndsAtByItem(snapshot)
                 )
             )
         }

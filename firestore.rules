@@ -43,7 +43,7 @@ service cloud.firestore {
         'coins', 'diamonds', 'redeemTimestamps',
         'hearts', 'heartsRegenAnchor',
         'conversionDateIst', 'conversionsUsedToday',
-        'ownedStoreItemIds', 'equippedBoardThemeId',
+        'ownedStoreItemIds', 'storeTrialEndsAt', 'equippedBoardThemeId',
         'equippedCellSkinId', 'equippedAvatarId'
       ];
     }
@@ -100,6 +100,22 @@ service cloud.firestore {
         && a.get('redeemTimestamps', []).size() <= 100;
     }
 
+    function trialExpiryOk(trials, key) {
+      let expiry = trials.get(key, 0);
+      return expiry is int && expiry >= 0
+        && expiry <= request.time.toMillis() + 259200000;
+    }
+
+    function storeTrialsOk(data) {
+      let trials = data.get('storeTrialEndsAt', {});
+      return trials is map
+        && trials.keys().hasOnly(['board_deep_ocean', 'board_santa_christmas', 'cellskin_frost', 'avatar_robo'])
+        && trialExpiryOk(trials, 'board_deep_ocean')
+        && trialExpiryOk(trials, 'board_santa_christmas')
+        && trialExpiryOk(trials, 'cellskin_frost')
+        && trialExpiryOk(trials, 'avatar_robo');
+    }
+
     function userUpdateOk(b, a) {
       let changed = a.diff(b).affectedKeys();
       return changed.hasOnly(userFields())
@@ -110,7 +126,8 @@ service cloud.firestore {
         && countersOk(b, a)
         && scoresOk(b, a)
         && walletOk(b, a)
-        && storeOk(b, a);
+        && storeOk(b, a)
+        && (!changed.hasAny(['storeTrialEndsAt']) || storeTrialsOk(a));
     }
 
     // ---- users/{uid} ----------------------------------------------------
@@ -120,6 +137,7 @@ service cloud.firestore {
       // First sign-in: every counter, coin and gem starts at zero.
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(userFields())
+        && !('storeTrialEndsAt' in request.resource.data)
         && request.resource.data.get('email', request.auth.token.email)
              == request.auth.token.email
         && request.resource.data.get('totalGames', 0) == 0

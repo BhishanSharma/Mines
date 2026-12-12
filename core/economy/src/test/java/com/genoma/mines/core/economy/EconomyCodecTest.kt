@@ -27,6 +27,18 @@ class EconomyCodecTest {
     }
 
     @Test
+    fun `store prizes survive retries alongside legacy queue entries`() {
+        val prize = settlement.copy(
+            id = "luckspin-test",
+            type = WalletTransactionType.LUCK_SPIN,
+            plan = SettlementPlan(),
+            storeItemId = "board_deep_ocean"
+        )
+        val queued = listOf(settlement, prize)
+        assertEquals(queued, EconomyCodec.decodeSettlements(EconomyCodec.encodeSettlements(queued)))
+    }
+
+    @Test
     fun `corrupt lines are skipped`() {
         val raw = EconomyCodec.encodeSettlements(listOf(settlement)) +
                 "\ngarbage\nid|owner|NOT_A_TYPE|0|0|0|0|0|0|1\nid|owner|GAME_WIN|-5|0|0|0|0|0|1"

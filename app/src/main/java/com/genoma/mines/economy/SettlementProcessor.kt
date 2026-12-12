@@ -5,6 +5,7 @@ import com.genoma.mines.core.economy.PendingSettlement
 import com.genoma.mines.life.data.LifeDataStore
 import com.genoma.mines.session.SessionManager
 import com.genoma.mines.session.UserSession
+import com.genoma.mines.store.data.StoreDataStore
 import com.genoma.mines.wallet.data.CoinWalletDataStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,6 +34,7 @@ class SettlementProcessor(
     private val queue: PendingSettlementStore,
     private val guestWallet: CoinWalletDataStore,
     private val guestLife: LifeDataStore,
+    private val guestStore: StoreDataStore,
     private val firestoreSettlements: FirestoreSettlementRepository
 ) {
 
@@ -88,6 +90,7 @@ class SettlementProcessor(
 
     private suspend fun apply(settlement: PendingSettlement): SettlementResult {
         if (settlement.owner == PendingSettlement.GUEST_OWNER) {
+            settlement.storeItemId?.let { guestStore.grantTrial(it, settlement.storeTrialEndsAtMillis) }
             val wallet = guestWallet.applySettlement(settlement)
             val life = if (settlement.plan.lifeDebit > 0 || settlement.plan.lifeCredit > 0) {
                 guestLife.applyIdempotent(

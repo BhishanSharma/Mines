@@ -14,8 +14,7 @@ import com.genoma.mines.ads.AdUsageStore
 import com.genoma.mines.celebration.domain.CelebrationEvent
 import com.genoma.mines.core.economy.AdEligibility
 import com.genoma.mines.core.economy.AdFrequencyRules
-import com.genoma.mines.core.economy.LuckPrize
-import com.genoma.mines.core.economy.LuckPrizeTable
+import com.genoma.mines.core.economy.LuckRoulette
 import com.genoma.mines.core.economy.LuckPrizeType
 import com.genoma.mines.core.economy.RewardedAdPlacement
 import com.genoma.mines.core.economy.SettlementPlan
@@ -71,7 +70,6 @@ import com.genoma.mines.settings.data.SettingsDataStore
 import com.genoma.mines.settings.ui.ThemePreference
 import com.genoma.mines.settings.ui.toDarkThemeFlag
 import com.genoma.mines.store.data.StoreDataStore
-import com.genoma.mines.store.data.StoreRepository
 import com.genoma.mines.store.data.StoreRepositoryImpl
 import com.genoma.mines.store.data.remote.FirestoreStoreRepository
 import com.genoma.mines.store.domain.AvatarStoreItem
@@ -112,6 +110,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Date
 import java.util.UUID
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 class MinesweeperViewModel(
@@ -182,7 +181,7 @@ class MinesweeperViewModel(
 
     private val guestStore = StoreDataStore(application)
 
-    private val storeDataStore: StoreRepository = StoreRepositoryImpl(
+    private val storeDataStore = StoreRepositoryImpl(
         sessionManager = sessionManager,
         guestStore = guestStore,
         firestoreStore = FirestoreStoreRepository()
@@ -229,6 +228,7 @@ class MinesweeperViewModel(
         queue = PendingSettlementStore(application),
         guestWallet = guestWallet,
         guestLife = guestLife,
+        guestStore = guestStore,
         firestoreSettlements = FirestoreSettlementRepository(regenIntervalMillis = regenIntervalMillis)
     )
 
@@ -330,7 +330,22 @@ class MinesweeperViewModel(
     val selectedAvatar: StateFlow<AvatarOption> = _selectedAvatar.asStateFlow()
 
     private val _ownedStoreItemIds = MutableStateFlow<Set<String>>(emptySet())
-    val ownedStoreItemIds: StateFlow<Set<String>> = _ownedStoreItemIds.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeStoreTrialIds: StateFlow<Set<String>> = storeDataStore.trialEndsAtByItem.flatMapLatest { trials ->
+        flow {
+            while (true) {
+                val now = System.currentTimeMillis()
+                val active = trials.filterValues { it > now }
+                emit(active.keys)
+                val nextExpiry = active.values.minOrNull() ?: break
+                delay((nextExpiry - now).coerceAtMost(60_000))
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val ownedStoreItemIds: StateFlow<Set<String>> = combine(_ownedStoreItemIds, activeStoreTrialIds) { owned, active ->
+        owned + active
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val defaultBoardThemeId: StateFlow<String> = remoteConfigFlow
         .map { StoreCatalog.resolveBoardThemeId(it.defaultBoardThemeId) }
@@ -340,12 +355,14 @@ class MinesweeperViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val equippedBoardThemeId: StateFlow<String> =
-        combine(defaultBoardThemeId, selectedBoardThemeId) { defaultId, selectedId ->
-            StoreCatalog.resolveBoardThemeId(defaultId, selectedId)
+        combine(defaultBoardThemeId, selectedBoardThemeId, ownedStoreItemIds) { defaultId, selectedId, available ->
+            StoreCatalog.resolveBoardThemeId(defaultId, selectedId.takeIf { it == StoreCatalog.DEFAULT_BOARD_THEME_ID || it in available })
         }.stateIn(viewModelScope, SharingStarted.Eagerly, StoreCatalog.DEFAULT_BOARD_THEME_ID)
 
     private val _equippedCellSkinId = MutableStateFlow<String?>(null)
-    val equippedCellSkinId: StateFlow<String?> = _equippedCellSkinId.asStateFlow()
+    val equippedCellSkinId: StateFlow<String?> = combine(_equippedCellSkinId, ownedStoreItemIds) { selected, available ->
+        selected?.takeIf { it in available }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _isSubmittingFeedback = MutableStateFlow(false)
     val isSubmittingFeedback: StateFlow<Boolean> = _isSubmittingFeedback.asStateFlow()
@@ -396,27 +413,10 @@ class MinesweeperViewModel(
     private val _lifeRecoveryInProgress = MutableStateFlow(false)
     val lifeRecoveryInProgress: StateFlow<Boolean> = _lifeRecoveryInProgress.asStateFlow()
 
-    /** Prize table offered by Luck Spin; empty when the feature is off or misconfigured. */
-    val luckSpinPrizes: StateFlow<List<LuckPrize>> =
-        remoteConfigFlow.map { config ->
-            if (!config.isLuckAdsAvailable) {
-                emptyList()
-            } else {
-                LuckPrizeTable.build(
-                    prizesJson = config.luckAdPrizesJson,
-                    legacyCoinReward = config.luckAdCoinReward,
-                    legacyGemReward = config.luckAdGemReward,
-                    legacyCoinWeight = config.luckAdCoinProbability,
-                    legacyGemWeight = config.luckAdGemProbability,
-                    legacyNoRewardWeight = config.luckAdNoRewardProbability
-                )
-            }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     /** Luck Spin eligibility, or null when Luck Spin is not offered at all. */
     val luckSpinEligibility: StateFlow<AdEligibility?> =
-        combine(luckSpinPrizes, adEligibility) { prizes, eligibility ->
-            if (prizes.isEmpty()) null else eligibility[RewardedAdPlacement.LUCK_SPIN] ?: AdEligibility.Eligible
+        combine(remoteConfigFlow, adEligibility) { config, eligibility ->
+            if (config.isLuckAdsAvailable) eligibility[RewardedAdPlacement.LUCK_SPIN] ?: AdEligibility.Eligible else null
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Short availability text for the Home entry and the dialog, or null to hide Luck Spin. */
@@ -535,7 +535,7 @@ class MinesweeperViewModel(
                 combine(
                     storeDataStore.equippedAvatarId,
                     settings.selectedAvatarId,
-                    storeDataStore.ownedItemIds
+                    ownedStoreItemIds
                 ) { equipped, legacy, owned ->
                     AvatarOption.resolve(equipped ?: legacy, owned)
                 }.collect { avatar ->
@@ -597,7 +597,7 @@ class MinesweeperViewModel(
     }
 
     fun setAvatar(avatar: AvatarOption) {
-        if (!avatar.isUsableWith(_ownedStoreItemIds.value)) {
+        if (!avatar.isUsableWith(ownedStoreItemIds.value)) {
             _redeemResultMessage.value = "Buy this avatar in the Store first."
             return
         }
@@ -624,13 +624,13 @@ class MinesweeperViewModel(
         viewModelScope.launch {
             try {
                 if (item is BoardThemeItem && item.id == defaultBoardThemeId.value &&
-                    item.id !in _ownedStoreItemIds.value
+                    item.id !in ownedStoreItemIds.value
                 ) {
                     storeDataStore.equipBoardTheme(null)
                     return@launch
                 }
 
-                val owned = item.price <= 0 || item.id in _ownedStoreItemIds.value
+                val owned = item.price <= 0 || item.id in ownedStoreItemIds.value
 
                 if (!owned) {
                     when (val result = storePurchases.purchase(item.id, item.price)) {
@@ -1504,11 +1504,23 @@ class MinesweeperViewModel(
         _luckSpinResult.value = null
     }
 
-    /** Returns a claim id when a spin may start now, or null. */
-    fun luckSpinClaimId(): String? {
+    val luckSpinItemOffer = combine(remoteConfigFlow, ownedStoreItemIds) { config, owned ->
+        val allowed = StoreCatalog.visibleItems(config.newThemeEnabled, owned).associateBy { it.id }
+        val items = config.luckAdStoreItemIds.split(',')
+            .mapNotNull { allowed[it.trim()] }
+            .filter { it.price > 0 && it.id !in owned }
+            .distinctBy { it.id }
+        LuckSpinItemOffer(items, config.luckAdStoreItemChancePercent)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LuckSpinItemOffer(emptyList(), 0))
+
+    data class LuckSpinItemOffer(val items: List<StoreItem>, val chance: Int)
+    data class LuckSpinTicket(val id: String, val owner: String, val itemOffer: LuckSpinItemOffer)
+
+    /** Capture the possible item rewards and account before opening the ad. */
+    fun luckSpinTicket(itemOffer: LuckSpinItemOffer): LuckSpinTicket? {
         if (_luckSpinBusy.value) return null
         if (luckSpinEligibility.value != AdEligibility.Eligible) return null
-        return "luckspin-${UUID.randomUUID()}"
+        return LuckSpinTicket("luckspin-${UUID.randomUUID()}", settlements.currentOwner(), itemOffer)
     }
 
     /**
@@ -1518,7 +1530,7 @@ class MinesweeperViewModel(
      * amount, so what the player sees is what they get. With the server
      * economy enabled, the server chooses and credits the prize.
      */
-    fun claimLuckSpin(claimId: String) {
+    fun claimLuckSpin(ticket: LuckSpinTicket) {
         if (_luckSpinBusy.value) return
         _luckSpinBusy.value = true
 
@@ -1527,30 +1539,38 @@ class MinesweeperViewModel(
                 val now = System.currentTimeMillis()
                 adUsageStore.recordRewarded(RewardedAdPlacement.LUCK_SPIN, now)
 
-                val table = luckSpinPrizes.value
-                val index = LuckPrizeTable.selectIndex(table)
-                    ?: throw IllegalStateException("Luck Spin has no prizes")
-                val plan = table[index].toSettlementPlan()
-
-                if (!plan.isEmpty) {
+                val prize = LuckRoulette.draw()
+                val offer = ticket.itemOffer
+                val item = if (LuckRoulette.isRewardSlot(prize.slotIndex) && offer.items.isNotEmpty() &&
+                    Random.nextInt(100) < offer.chance
+                ) offer.items.random() else null
+                val plan = if (item == null) prize.toSettlementPlan() else SettlementPlan()
+                val settlement = if (plan.isEmpty && item == null) null else {
                     settlements.submit(
                         PendingSettlement(
-                            id = claimId,
-                            owner = settlements.currentOwner(),
+                            id = ticket.id,
+                            owner = ticket.owner,
                             type = WalletTransactionType.LUCK_SPIN,
                             plan = plan,
-                            createdAtMillis = now
+                            createdAtMillis = now,
+                            storeItemId = item?.id
                         )
                     )
                 }
 
-                val prize = table[index]
                 luckSpinNonce++
                 _luckSpinResult.value = LuckSpinResultUi(
                     spinNonce = luckSpinNonce,
-                    prizes = table,
-                    prizeIndex = index,
-                    message = when (prize.type) {
+                    prizeIndex = prize.slotIndex,
+                    prizeType = prize.type,
+                    storeItemName = item?.name,
+                    message = if (item != null) {
+                        if (settlement == SettlementResult.Queued) "You won a 3-day trial of ${item.name}. It will sync when available."
+                        else "You won a 3-day trial of ${item.name}. Equip it in the Store."
+                    } else if (settlement == SettlementResult.Queued) {
+                        val unit = if (prize.type == LuckPrizeType.COINS) "Coins" else if (prize.amount == 1) "Gem" else "Gems"
+                        "You won ${prize.amount} $unit. Your reward will sync when available."
+                    } else when (prize.type) {
                         LuckPrizeType.COINS -> "You won ${prize.amount} Coins!"
                         LuckPrizeType.GEMS ->
                             if (prize.amount == 1) "You won 1 Gem!" else "You won ${prize.amount} Gems!"

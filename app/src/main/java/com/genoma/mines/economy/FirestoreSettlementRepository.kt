@@ -7,6 +7,7 @@ import com.genoma.mines.life.data.remote.FirestoreLifeRepository
 import com.genoma.mines.life.domain.LifeCalculator
 import com.genoma.mines.life.domain.LifeRules
 import com.genoma.mines.wallet.data.remote.WalletTransactionDocs
+import com.genoma.mines.store.data.remote.FirestoreStoreRepository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
@@ -41,6 +42,13 @@ class FirestoreSettlementRepository(
             val gemsAfter = GameSettlementRules.applyGems(gemsBefore, plan)
 
             val updates = mutableMapOf<String, Any>()
+            settlement.storeItemId?.let { itemId ->
+                val trials = FirestoreStoreRepository.trialEndsAtByItem(snapshot)
+                val endsAt = settlement.storeTrialEndsAtMillis
+                if (endsAt > clock() && endsAt > (trials[itemId] ?: 0L)) {
+                    updates[FirestoreStoreRepository.TRIALS_FIELD] = trials + (itemId to endsAt)
+                }
+            }
             if (coinsAfter != coinsBefore) updates["coins"] = coinsAfter
             if (gemsAfter != gemsBefore) updates["diamonds"] = gemsAfter
 

@@ -73,37 +73,22 @@ The rate is fixed in code at 500 Coins = 1 Gem.
 
 ### Luck Spin (Stage 3B/3F)
 
-Luck Spin is offered only when **both** `feature_luck_ads_enabled` and
-`luck_ad_enabled` are `true` **and** the prize table has at least one Coin or
-Gem slot.
+Luck Spin is offered when `feature_luck_ads_enabled` and `luck_ad_enabled`
+are both `true` and the ad caps allow a spin. The current app uses 24
+alternating pockets. Black gives no reward. A red pocket can award an enabled Store item. Otherwise, the app draws either
+Coins or Gems, then draws 5–500 Coins or 1–3 Gems, inclusive. The dialog
+discloses possible outcomes before the ad plays.
 
-| Key | Type | Default | Range | Activation | Effect |
-|---|---|---|---|---|---|
-| `feature_luck_ads_enabled` | Boolean | `false` | — | Immediate | Feature switch for the Luck Spin entry on Home. |
-| `luck_ad_enabled` | Boolean | `false` | — | Immediate | Second switch (kept for compatibility). |
-| `luck_ad_prizes` | String (JSON) | `""` | ≤ 8192 chars; ≤ 12 slots | Next spin | Preferred prize table, see below. |
-| `luck_ad_coin_reward` | Number | `0` | 0–100000 | Next spin | Fallback table: Coin slot amount. |
-| `luck_ad_gem_reward` | Number | `0` | 0–1000 | Next spin | Fallback table: Gem slot amount. |
-| `luck_ad_coin_probability` | Number | `0` | 0–100 | Next spin | Fallback table: Coin slot weight. |
-| `luck_ad_gem_probability` | Number | `0` | 0–100 | Next spin | Fallback table: Gem slot weight. |
-| `luck_ad_no_reward_probability` | Number | `100` | 0–100 | Next spin | Fallback table: "No reward" slot weight. |
+| Key | Type | Default | Activation | Effect |
+|---|---|---|---|---|
+| `feature_luck_ads_enabled` | Boolean | `false` | Immediate | Enables the Luck Spin feature in combination with the second switch. |
+| `luck_ad_enabled` | Boolean | `false` | Immediate | Second switch, retained for compatibility. |
+| `luck_ad_store_item_ids` | String | Empty | Next ad | Comma-separated eligible Store IDs, for example `board_deep_ocean,cellskin_frost,avatar_robo`. Free, hidden and already-owned items are skipped. |
+| `luck_ad_store_item_chance_percent` | Number | `0` | Next ad | 0–100 chance that a red pocket gives an eligible item. Uses Coins or Gems if no items qualify. Item prizes grant a 72-hour trial from the completed ad. Deploy the updated Firestore rules before enabling item prizes for signed-in users. Previously granted permanent items and purchases keep ownership. |
 
-`luck_ad_prizes` format (weights are relative, not percentages):
-
-```json
-[
-  {"type": "COINS", "amount": 25, "weight": 40},
-  {"type": "COINS", "amount": 100, "weight": 10},
-  {"type": "GEMS",  "amount": 1,  "weight": 10},
-  {"type": "NONE",  "amount": 0,  "weight": 40}
-]
-```
-
-Rules: `type` is `COINS`, `GEMS` or `NONE`; Coins 1–100000, Gems 1–1000, `NONE`
-must have amount 0; weight > 0. Invalid slots are skipped. If no valid slot is
-left, the fallback (`luck_ad_*_reward` / `*_probability`) table is used. The
-dialog lists every outcome with its real chance, and the wheel always lands on
-the slot that is credited.
+The `luck_ad_prizes` JSON and legacy `luck_ad_*_reward` and
+`luck_ad_*_probability` parameters affect older app versions. The 24-pocket
+wheel uses the ranges above.
 
 ### Rewarded-ad caps and cooldowns (Stage 3G)
 
@@ -115,7 +100,7 @@ Counted per device per IST day; only completed (rewarded) ads count.
 | `life_recovery_ad_daily_cap` | Number | `3` | 0–100 | Immediate | Max Life recovery ads per day. |
 | `life_recovery_ad_cooldown_minutes` | Number | `30` | 0–1440 | Immediate | Wait between Life recovery ads. |
 | `luck_ad_daily_cap` | Number | `5` | 0–100 | Immediate | Max Luck Spins per day. |
-| `luck_ad_cooldown_minutes` | Number | `60` | 0–1440 | Immediate | Wait between spins. |
+| `luck_ad_cooldown_minutes` | Number | `60` | 0–1440 | Immediate | Minutes until the next spin after a completed ad. Set to `0` for no cooldown. Daily caps still apply. |
 | `rewarded_ads_daily_cap_total` | Number | `15` | 0–100 | Immediate | Shared cap across all three placements. `0` disables all rewarded ads. |
 
 Moving the device clock back never lengthens a cooldown. Reinstalling the app or
@@ -218,7 +203,6 @@ Examples that fit this model
 |---|---|
 | Both wallet types can start at zero Coins while `minimum_start_coins` defaults to 20. | Verify a fresh account and a fresh guest can start playing before launching a welcome or gameplay event. Choose a zero-cost starting route or a trusted starter grant. |
 | `conversion_limit_daily` accepts up to 1,000,000 in the app. The checked-in Firestore rules cap the stored count at 20. | Publish at most 20 until the parser, tests, and server-side rules agree. Signed-in writes above the rules limit would fail even when the app accepts them. |
-| Luck Spin accepts up to 100,000 Coins or 1,000 Gems per slot. The checked-in Firestore rules limit credits to 20,000 Coins or 100 Gems per write. | Keep signed-in Luck Spin payouts within those limits and test settlement together with the ledger write. |
 | Guest and signed-in games use separate data paths. Existing game settlements and history can queue and retry independently. | Keep a campaign claim out of both guest flows. Validate duplicate claims, reconnect, account switching, and rollback before releasing wallet campaigns. |
 | The event banner is currently text-only and has no campaign ID or expiry. | Use it for an announcement now. Implement an event window and a supported destination before relying on it for a timed CTA. |
 

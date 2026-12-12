@@ -13,6 +13,7 @@ private val Context.storeDataStore by preferencesDataStore(name = "store_invento
 class StoreDataStore(private val context: Context) : StoreRepository {
 
     companion object {
+        private const val TRIAL_PREFIX = "trial_until_"
         private val OWNED_ITEMS = stringPreferencesKey("owned_item_ids")
         private val EQUIPPED_BOARD_THEME = stringPreferencesKey("equipped_board_theme")
         private val EQUIPPED_CELL_SKIN = stringPreferencesKey("equipped_cell_skin")
@@ -25,6 +26,20 @@ class StoreDataStore(private val context: Context) : StoreRepository {
             .split(',')
             .filter { it.isNotBlank() }
             .toSet()
+    }
+
+    val trialEndsAtByItem: Flow<Map<String, Long>> = context.storeDataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            (value as? Long)?.takeIf { key.name.startsWith(TRIAL_PREFIX) }
+                ?.let { key.name.removePrefix(TRIAL_PREFIX) to it }
+        }.toMap()
+    }
+
+    suspend fun grantTrial(itemId: String, endsAtMillis: Long) {
+        val key = androidx.datastore.preferences.core.longPreferencesKey(TRIAL_PREFIX + itemId)
+        context.storeDataStore.edit { prefs ->
+            prefs[key] = maxOf(prefs[key] ?: 0L, endsAtMillis)
+        }
     }
 
     override val equippedBoardThemeId: Flow<String?> = context.storeDataStore.data.map { prefs ->

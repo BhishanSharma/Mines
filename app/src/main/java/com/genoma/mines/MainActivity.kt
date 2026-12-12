@@ -433,7 +433,7 @@ fun MinesweeperApp(
     val luckSpinOpen by viewModel.luckSpinOpen.collectAsState()
     val luckSpinBusy by viewModel.luckSpinBusy.collectAsState()
     val luckSpinResult by viewModel.luckSpinResult.collectAsState()
-    val luckSpinPrizes by viewModel.luckSpinPrizes.collectAsState()
+    val luckSpinItemOffer by viewModel.luckSpinItemOffer.collectAsState()
     val walletHistory by viewModel.walletHistory.collectAsState()
     val privacyOptionsRequired by app.adConsentManager.privacyOptionsRequired.collectAsState()
 
@@ -477,6 +477,7 @@ fun MinesweeperApp(
     val redeemStatus by viewModel.redeemStatus.collectAsState()
     val redeemResultMessage by viewModel.redeemResultMessage.collectAsState()
     val ownedStoreItemIds by viewModel.ownedStoreItemIds.collectAsState()
+    val activeStoreTrialIds by viewModel.activeStoreTrialIds.collectAsState()
     val isPurchasing by viewModel.isPurchasing.collectAsState()
     val isConverting by viewModel.isConverting.collectAsState()
     val equippedBoardThemeId by viewModel.equippedBoardThemeId.collectAsState()
@@ -1317,6 +1318,7 @@ fun MinesweeperApp(
                             viewModel.convertGemToCoins()
                         },
                         ownedItemIds = ownedStoreItemIds,
+                        trialItemIds = activeStoreTrialIds,
                         equippedBoardThemeId = equippedBoardThemeId,
                         equippedCellSkinId = equippedCellSkinId,
                         onItemClick = { item ->
@@ -1387,7 +1389,6 @@ fun MinesweeperApp(
             if (luckSpinOpen) {
                 LuckSpinDialog(
                     state = LuckSpinUiState(
-                        prizes = luckSpinPrizes,
                         statusText = when {
                             luckSpinEligibility != AdEligibility.Eligible ->
                                 luckSpinStatus ?: "Luck Spin is unavailable right now."
@@ -1398,11 +1399,13 @@ fun MinesweeperApp(
                         },
                         canSpin = luckSpinEligibility == AdEligibility.Eligible && adReady,
                         isBusy = luckSpinBusy || rewardedAdState == RewardedAdState.Showing,
-                        result = luckSpinResult
+                        result = luckSpinResult,
+                        storeItemNames = if (luckSpinItemOffer.chance > 0) luckSpinItemOffer.items.map { it.name } else emptyList(),
+                        currencyAvailable = luckSpinItemOffer.chance < 100 || luckSpinItemOffer.items.isEmpty()
                     ),
                     onSpin = {
-                        viewModel.luckSpinClaimId()?.let { claimId ->
-                            showRewarded { viewModel.claimLuckSpin(claimId) }
+                        viewModel.luckSpinTicket(luckSpinItemOffer)?.let { ticket ->
+                            showRewarded { viewModel.claimLuckSpin(ticket) }
                         }
                     },
                     onDismiss = { viewModel.closeLuckSpin() }

@@ -26,17 +26,21 @@ class StoreRepositoryImpl(
                         guestStore.ownedItemIds,
                         guestStore.equippedBoardThemeId,
                         guestStore.equippedCellSkinId,
-                        guestStore.equippedAvatarId
-                    ) { ownedItemIds, equippedBoardThemeId, equippedCellSkinId, equippedAvatarId ->
+                        guestStore.equippedAvatarId,
+                        guestStore.trialEndsAtByItem
+                    ) { ownedItemIds, equippedBoardThemeId, equippedCellSkinId, equippedAvatarId, trials ->
                         StoreSnapshot(
                             ownedItemIds = ownedItemIds,
                             equippedBoardThemeId = equippedBoardThemeId,
                             equippedCellSkinId = equippedCellSkinId,
-                            equippedAvatarId = equippedAvatarId
+                            equippedAvatarId = equippedAvatarId,
+                            trialEndsAtByItem = trials
                         )
                     }
             }
         }
+
+    val trialEndsAtByItem: Flow<Map<String, Long>> = storeSnapshot.map { it.trialEndsAtByItem }
 
     override val ownedItemIds: Flow<Set<String>> =
         storeSnapshot.map { it.ownedItemIds }

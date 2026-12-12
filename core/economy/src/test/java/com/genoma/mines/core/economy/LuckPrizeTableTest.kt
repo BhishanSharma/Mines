@@ -8,6 +8,28 @@ import kotlin.random.Random
 
 class LuckPrizeTableTest {
 
+    @Test
+    fun roulettePocketsMatchTheirRewards() {
+        val random = Random(24)
+        val outcomes = List(2_400) { LuckRoulette.draw(random) }
+        assertEquals((0 until 24).toSet(), outcomes.map { it.slotIndex }.toSet())
+        assertEquals(LuckPrizeType.entries.toSet(), outcomes.map { it.type }.toSet())
+        outcomes.forEach { prize ->
+            assertEquals(prize.slotIndex % 2 == 0, prize.type != LuckPrizeType.NONE)
+            when (prize.type) {
+                LuckPrizeType.COINS -> {
+                    assertTrue(prize.amount in 5..500)
+                    assertEquals(prize.amount, prize.toSettlementPlan().coinCredit)
+                }
+                LuckPrizeType.GEMS -> {
+                    assertTrue(prize.amount in 1..3)
+                    assertEquals(prize.amount, prize.toSettlementPlan().gemCredit)
+                }
+                LuckPrizeType.NONE -> assertTrue(prize.toSettlementPlan().isEmpty)
+            }
+        }
+    }
+
     private val json = """
         [
           {"type":"COINS","amount":10,"weight":40},

@@ -80,6 +80,7 @@ private object StoreSpacing {
 fun StoreScreen(
     items: List<StoreItem> = StoreCatalog.allItems,
     ownedItemIds: Set<String> = emptySet(),
+    trialItemIds: Set<String> = emptySet(),
     equippedBoardThemeId: String = "board_classic_teal",
     equippedCellSkinId: String? = null,
     coinBalance: Int = 0,
@@ -191,6 +192,7 @@ fun StoreScreen(
                                     item = item,
                                     state = state,
                                     featured = item.id == featuredItemId,
+                                    isTrial = item.id in trialItemIds,
                                     enabled = !isBusy,
                                     onClick = { onItemClick(item) },
                                     onUnequip = { onUnequip(item) }
@@ -401,6 +403,7 @@ private fun StoreItemRow(
     item: StoreItem,
     state: StoreItemState,
     featured: Boolean,
+    isTrial: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     onUnequip: () -> Unit
@@ -449,7 +452,7 @@ private fun StoreItemRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = item.description,
+                    text = if (isTrial) "Trial access · ${item.description}" else item.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
