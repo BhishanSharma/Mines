@@ -225,7 +225,7 @@ internal fun LuckSpinButton(status: String, onClick: () -> Unit) {
     }
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(64.dp).semantics {
+        modifier = Modifier.size(48.dp).semantics {
             contentDescription = "Luck Spin"
             stateDescription = status
         },
@@ -234,7 +234,7 @@ internal fun LuckSpinButton(status: String, onClick: () -> Unit) {
         shadowElevation = 8.dp
     ) {
         Box(contentAlignment = Alignment.TopCenter) {
-            Canvas(Modifier.size(64.dp)) {
+            Canvas(Modifier.size(48.dp)) {
                 val radius = size.minDimension / 2f
                 drawRim(radius)
                 rotate(spin?.value ?: 0f) { drawRoulettePockets(radius) }

@@ -379,13 +379,6 @@ fun HomeScreen(
                 )
             }
 
-            if (luckSpinStatus != null) {
-                Spacer(modifier = Modifier.height(Spacing.optionGap))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    LuckSpinButton(status = luckSpinStatus, onClick = onOpenLuckSpin)
-                }
-            }
-
             // ---------- Hero: copy on the left, illustration on the right ----------
             // The hero owns all the flexible space and is centered in it, so
             // the difficulty picker and Start sit at the bottom (thumb
@@ -457,6 +450,12 @@ fun HomeScreen(
                             .widthIn(max = 220.dp)
                             .heightIn(max = heroMaxHeight)
                     )
+                }
+
+                if (luckSpinStatus != null) {
+                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                        LuckSpinButton(status = luckSpinStatus, onClick = onOpenLuckSpin)
+                    }
                 }
             }
 
