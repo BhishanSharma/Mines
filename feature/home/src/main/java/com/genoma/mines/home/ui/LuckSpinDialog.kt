@@ -161,16 +161,15 @@ fun LuckSpinDialog(
 
                 Text(
                     text = buildString {
-                        append("Watch a full ad for a chance at a random reward. Black gives no reward. Red can award ")
-                        val rewards = buildList {
-                            if (state.currencyAvailable) {
-                                add("${LuckRoulette.coinAmounts.first}–${LuckRoulette.coinAmounts.last} Coins")
-                                add("${LuckRoulette.gemAmounts.first}–${LuckRoulette.gemAmounts.last} Gems")
-                            }
-                            addAll(state.storeItemNames)
-                        }
-                        append(rewards.joinToString(" or "))
-                        append(".")
+                        append("Watch a full ad for a chance at a random reward. Black gives no reward. Red can award.")
+//                        val rewards = buildList {
+//                            if (state.currencyAvailable) {
+//                                add("${LuckRoulette.coinAmounts.first}–${LuckRoulette.coinAmounts.last} Coins")
+//                                add("${LuckRoulette.gemAmounts.first}–${LuckRoulette.gemAmounts.last} Gems")
+//                            }
+//                            addAll(state.storeItemNames)
+//                        }
+//                        append(rewards.joinToString(" or ")) append(".")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,

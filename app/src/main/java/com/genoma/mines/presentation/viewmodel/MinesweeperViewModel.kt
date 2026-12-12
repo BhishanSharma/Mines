@@ -424,7 +424,7 @@ class MinesweeperViewModel(
         combine(luckSpinEligibility, clockTicks) { eligibility, now ->
             when (eligibility) {
                 null, AdEligibility.Disabled -> null
-                AdEligibility.Eligible -> "Watch an ad for a chance to win Coins or Gems."
+                AdEligibility.Eligible -> "Watch an ad for a chance to win."
                 is AdEligibility.CoolingDown ->
                     "Next spin in ${formatWait(eligibility.availableAtMillis - now)}."
 
