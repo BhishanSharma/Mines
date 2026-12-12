@@ -27,7 +27,8 @@ interface WalletRepository {
     suspend fun convert(
         direction: ConversionDirection,
         dailyLimit: Int,
-        requestId: String
+        requestId: String,
+        gemUnits: Int = 1
     ): RedeemResult
 
     suspend fun spendDiamonds(amount: Int): RedeemResult

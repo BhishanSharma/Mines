@@ -29,6 +29,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import com.genoma.mines.core.economy.ConversionRules
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.GridView
@@ -90,8 +102,8 @@ fun StoreScreen(
     redemptionsUsedToday: Int = 0,
     maxRedemptionsPerWindow: Int = 3,
     nextUnlockMillis: Long? = null,
-    onRedeemClick: () -> Unit = {},
-    onConvertGemToCoinsClick: () -> Unit = {},
+    onRedeemClick: (Int) -> Unit = {},
+    onConvertGemToCoinsClick: (Int) -> Unit = {},
     onItemClick: (StoreItem) -> Unit = {},
     onBack: () -> Unit = {},
     // Store item id of the equipped premium avatar, if any.
@@ -105,6 +117,9 @@ fun StoreScreen(
     defaultBoardThemeId: String = StoreCatalog.DEFAULT_BOARD_THEME_ID,
     hasBoardThemeOverride: Boolean = equippedBoardThemeId != defaultBoardThemeId
 ) {
+    var exchangeSelected by rememberSaveable { mutableStateOf(false) }
+    var categoryFilter by rememberSaveable { mutableStateOf<StoreCategory?>(null) }
+
     ScreenSurface(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -136,27 +151,70 @@ fun StoreScreen(
 
             Spacer(modifier = Modifier.height(StoreSpacing.barToContent))
 
-            RedeemCard(
-                coinBalance = coinBalance,
-                diamondBalance = diamondBalance,
-                canRedeem = canRedeem,
-                canConvertGemToCoins = canConvertGemToCoins,
-                redemptionsUsedToday = redemptionsUsedToday,
-                maxRedemptionsPerWindow = maxRedemptionsPerWindow,
-                nextUnlockMillis = nextUnlockMillis,
-                onRedeemClick = onRedeemClick,
-                onConvertGemToCoinsClick = onConvertGemToCoinsClick,
-                busy = isBusy
-            )
+            TabRow(selectedTabIndex = if (exchangeSelected) 1 else 0) {
+                Tab(
+                    selected = !exchangeSelected,
+                    onClick = { exchangeSelected = false },
+                    text = { Text("Items") }
+                )
+                Tab(
+                    selected = exchangeSelected,
+                    onClick = { exchangeSelected = true },
+                    text = { Text("Exchange") }
+                )
+            }
 
-            Spacer(modifier = Modifier.height(StoreSpacing.sectionGap))
+            Spacer(modifier = Modifier.height(StoreSpacing.rowGap))
+
+            if (exchangeSelected) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    ExchangeCard(
+                        coinBalance = coinBalance,
+                        diamondBalance = diamondBalance,
+                        canRedeem = canRedeem,
+                        canConvertGemToCoins = canConvertGemToCoins,
+                        redemptionsUsedToday = redemptionsUsedToday,
+                        maxRedemptionsPerWindow = maxRedemptionsPerWindow,
+                        nextUnlockMillis = nextUnlockMillis,
+                        onRedeemClick = onRedeemClick,
+                        onConvertGemToCoinsClick = onConvertGemToCoinsClick,
+                        busy = isBusy
+                    )
+                }
+                return@Column
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = categoryFilter == null,
+                    onClick = { categoryFilter = null },
+                    label = { Text("All") }
+                )
+                StoreCategory.entries.forEach { category ->
+                    val label = when (category) {
+                        StoreCategory.BOARD_THEME -> "Themes"
+                        StoreCategory.CELL_SKIN -> "Skins"
+                        StoreCategory.AVATAR -> "Avatars"
+                    }
+                    FilterChip(
+                        selected = categoryFilter == category,
+                        onClick = { categoryFilter = category },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(StoreSpacing.rowGap))
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                StoreCategory.entries.forEach { category ->
+                StoreCategory.entries.filter { categoryFilter == null || it == categoryFilter }.forEach { category ->
                     // The featured item leads its category.
                     val categoryItems = items
                         .filter { it.category == category }
@@ -259,7 +317,7 @@ private fun BalancePill(
 }
 
 @Composable
-private fun RedeemCard(
+private fun ExchangeCard(
     coinBalance: Int,
     diamondBalance: Int,
     canRedeem: Boolean,
@@ -267,125 +325,90 @@ private fun RedeemCard(
     redemptionsUsedToday: Int,
     maxRedemptionsPerWindow: Int,
     nextUnlockMillis: Long?,
-    onRedeemClick: () -> Unit,
-    onConvertGemToCoinsClick: () -> Unit,
-    busy: Boolean = false
+    onRedeemClick: (Int) -> Unit,
+    onConvertGemToCoinsClick: (Int) -> Unit,
+    busy: Boolean
 ) {
-    val remainingConversions =
-        (maxRedemptionsPerWindow - redemptionsUsedToday).coerceAtLeast(0)
-
-    val dailyLimitReached =
-        redemptionsUsedToday >= maxRedemptionsPerWindow
+    var coinsToGems by rememberSaveable { mutableStateOf(true) }
+    var amount by rememberSaveable(coinsToGems) { mutableStateOf("") }
+    val rate = ConversionRules.COINS_PER_GEM
+    val remaining = (maxRedemptionsPerWindow - redemptionsUsedToday).coerceAtLeast(0)
+    val requested = amount.toIntOrNull() ?: 0
+    val inWholeUnits = !coinsToGems || requested % rate == 0
+    val units = if (coinsToGems) requested / rate else requested
+    val sourceBalance = if (coinsToGems) coinBalance else diamondBalance
+    val canExchange = if (coinsToGems) canRedeem else canConvertGemToCoins
+    val error = when {
+        amount.isEmpty() -> null
+        requested <= 0 -> "Enter an amount greater than zero."
+        !inWholeUnits -> "Enter Coins in multiples of $rate."
+        units > remaining -> "This amount exceeds your remaining daily limit."
+        requested > sourceBalance -> "Your balance is too low for this amount."
+        else -> null
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Text("$rate Coins = 1 Gem", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = "Currency Exchange",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                if (maxRedemptionsPerWindow == 0) "Exchange is currently unavailable."
+                else "$remaining of $maxRedemptionsPerWindow units remaining today · Resets at midnight IST",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "500 Coins = 1 Gem",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            Text(
-                text = "1 Gem = 500 Coins",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (maxRedemptionsPerWindow < 1_000) {
-                Text(
-                    text = "$remainingConversions of $maxRedemptionsPerWindow conversions remaining today (IST)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
+            if (remaining == 0 && nextUnlockMillis != null && maxRedemptionsPerWindow > 0) {
+                Text("Resets in ${formatRemaining(nextUnlockMillis)}.", style = MaterialTheme.typography.bodySmall)
             }
-
-            if (dailyLimitReached && nextUnlockMillis != null) {
-                Text(
-                    text = "Daily limit reached. Resets in ${formatRemaining(nextUnlockMillis)}.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$coinBalance Coins",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "Convert 500 Coins into 1 Gem",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                    )
-                }
-
-                Button(
-                    onClick = onRedeemClick,
-                    enabled = canRedeem && !busy
-                ) {
-                    Text("Get 1 Gem")
-                }
+                FilterChip(
+                    selected = coinsToGems,
+                    onClick = { coinsToGems = true },
+                    enabled = !busy,
+                    label = { Text("Coins → Gems") }
+                )
+                FilterChip(
+                    selected = !coinsToGems,
+                    onClick = { coinsToGems = false },
+                    enabled = !busy,
+                    label = { Text("Gems → Coins") }
+                )
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { value -> if (value.length <= 6 && value.all { it in '0'..'9' }) amount = value },
+                label = { Text(if (coinsToGems) "Coins to exchange" else "Gems to exchange") },
+                suffix = { Text(if (coinsToGems) "Coins" else "Gems") },
+                supportingText = { Text(error ?: "Available: $sourceBalance ${if (coinsToGems) "Coins" else "Gems"}") },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                enabled = !busy && remaining > 0,
+                isError = error != null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            if (units > 0 && inWholeUnits) {
+                val receive = if (coinsToGems) {
+                    if (units == 1) "1 Gem" else "$units Gems"
+                } else {
+                    "${units * rate} Coins"
+                }
+                Text("You receive $receive", style = MaterialTheme.typography.titleSmall)
+            }
+            Button(
+                onClick = { if (coinsToGems) onRedeemClick(units) else onConvertGemToCoinsClick(units) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy && canExchange && units > 0 && error == null
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$diamondBalance Gems",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "Convert 1 Gem into 500 Coins",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                    )
-                }
-
-                Button(
-                    onClick = onConvertGemToCoinsClick,
-                    enabled = canConvertGemToCoins && !busy
-                ) {
-                    Text("Get 500 Coins")
-                }
+                Text("Exchange")
             }
         }
     }

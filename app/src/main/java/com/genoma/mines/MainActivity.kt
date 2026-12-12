@@ -5,6 +5,7 @@ import com.genoma.mines.life.ui.LifeRecoveryAdUi
 import com.genoma.mines.home.ui.LuckSpinUiState
 import com.genoma.mines.home.ui.LuckSpinDialog
 import com.genoma.mines.core.economy.AdEligibility
+import com.genoma.mines.core.economy.IstCalendar
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
@@ -83,6 +84,7 @@ import com.genoma.mines.core.theme.MinesTheme
 import com.genoma.mines.core.theme.MinesThemeVariant
 import com.genoma.mines.presentation.viewmodel.MinesweeperViewModel
 import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.genoma.mines.moregames.ui.MoreGamesScreen
@@ -546,6 +548,16 @@ fun MinesweeperApp(
         }
     }
 
+    LaunchedEffect(screen, remoteConfig.conversionLimitDaily, coins, diamonds) {
+        if (screen is Screen.Store) {
+            while (true) {
+                viewModel.refreshRedeemStatus()
+                val now = System.currentTimeMillis()
+                delay((IstCalendar.nextMidnightMillis(now) - now).coerceAtLeast(1))
+            }
+        }
+    }
+
     LaunchedEffect(screen) {
         when (screen) {
 
@@ -561,7 +573,6 @@ fun MinesweeperApp(
                 statisticsLoading = true
                 gameHistory = viewModel.loadGameHistory()
                 userStatistics = viewModel.loadStatistics()
-                viewModel.refreshRedeemStatus()
                 historyLoading = false
                 statisticsLoading = false
             }
@@ -1313,10 +1324,8 @@ fun MinesweeperApp(
                         maxRedemptionsPerWindow = redeemStatus?.maxRedemptionsPerWindow
                             ?: remoteConfig.conversionLimitDaily,
                         nextUnlockMillis = redeemStatus?.nextUnlockMillis,
-                        onRedeemClick = { viewModel.redeemDiamond() },
-                        onConvertGemToCoinsClick = {
-                            viewModel.convertGemToCoins()
-                        },
+                        onRedeemClick = viewModel::redeemDiamond,
+                        onConvertGemToCoinsClick = viewModel::convertGemToCoins,
                         ownedItemIds = ownedStoreItemIds,
                         trialItemIds = activeStoreTrialIds,
                         equippedBoardThemeId = equippedBoardThemeId,

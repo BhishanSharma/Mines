@@ -15,6 +15,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:economy"))
     implementation(project(":core:theme"))
     implementation(project(":core:ui"))
     implementation(project(":core:session"))

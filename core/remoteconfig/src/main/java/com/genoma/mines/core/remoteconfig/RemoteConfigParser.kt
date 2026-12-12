@@ -79,7 +79,7 @@ object RemoteConfigParser {
         val WIN_REWARD = 0..1_000
         val LOSS_FEE = 0..1_000
         val MINIMUM_START_COINS = 0..10_000
-        val CONVERSION_LIMIT = 0..1_000_000
+        val CONVERSION_LIMIT = 0..20
         val AD_BONUS = 0..1_000
         val LUCK_COIN_REWARD = 0..100_000
         val LUCK_GEM_REWARD = 0..1_000

@@ -80,12 +80,13 @@ class WalletRepositoryImpl(
     override suspend fun convert(
         direction: ConversionDirection,
         dailyLimit: Int,
-        requestId: String
+        requestId: String,
+        gemUnits: Int
     ): RedeemResult =
         when (val session = sessionManager.currentSession) {
             is UserSession.Authenticated ->
-                firestoreWallet.convert(session.firebaseUid, direction, dailyLimit, requestId)
+                firestoreWallet.convert(session.firebaseUid, direction, dailyLimit, requestId, gemUnits)
 
-            UserSession.Guest -> guestWallet.convert(direction, dailyLimit, requestId)
+            UserSession.Guest -> guestWallet.convert(direction, dailyLimit, requestId, gemUnits)
         }
 }

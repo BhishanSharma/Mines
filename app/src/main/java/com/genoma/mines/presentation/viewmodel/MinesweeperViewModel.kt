@@ -1313,12 +1313,12 @@ class MinesweeperViewModel(
     }
 
     /** Converts 500 Coins into 1 Gem. */
-    fun redeemDiamond() = convert(ConversionDirection.COINS_TO_GEMS)
+    fun redeemDiamond(gemUnits: Int = 1) = convert(ConversionDirection.COINS_TO_GEMS, gemUnits)
 
     /** Converts 1 Gem into 500 Coins. */
-    fun convertGemToCoins() = convert(ConversionDirection.GEMS_TO_COINS)
+    fun convertGemToCoins(gemUnits: Int = 1) = convert(ConversionDirection.GEMS_TO_COINS, gemUnits)
 
-    private fun convert(direction: ConversionDirection) {
+    private fun convert(direction: ConversionDirection, gemUnits: Int) {
         if (_isConverting.value) return
         _isConverting.value = true
 
@@ -1327,7 +1327,7 @@ class MinesweeperViewModel(
 
         viewModelScope.launch {
             try {
-                val result = wallet.convert(direction, conversionLimit, requestId)
+                val result = wallet.convert(direction, conversionLimit, requestId, gemUnits)
                 _redeemResultMessage.value = result.message
             } catch (exception: Exception) {
                 Log.w(TAG, "Conversion failed", exception)

@@ -161,7 +161,8 @@ class FirestoreWalletRepository(
         uid: String,
         direction: ConversionDirection,
         dailyLimit: Int,
-        requestId: String
+        requestId: String,
+        gemUnits: Int = 1
     ): RedeemResult {
         val now = clock()
         val today = IstCalendar.dateOf(now)
@@ -178,8 +179,8 @@ class FirestoreWalletRepository(
             val gems = snapshot.getLong(FIELD_DIAMONDS) ?: 0L
             val used = snapshot.usedToday(today)
 
-            val decision = ConversionRules.decide(direction, coins, gems, used, dailyLimit)
-            val message = ConversionRules.message(decision, direction, dailyLimit)
+            val decision = ConversionRules.decide(direction, coins, gems, used, dailyLimit, gemUnits)
+            val message = ConversionRules.message(decision, direction, dailyLimit, gemUnits)
 
             if (decision !is ConversionDecision.Approved) {
                 return@runTransaction RedeemResult(false, message)
@@ -275,7 +276,7 @@ class FirestoreWalletRepository(
                     FIELD_COINS to (snapshot.getLong(FIELD_COINS) ?: 0L) + coins.coerceAtLeast(0),
                     FIELD_DIAMONDS to (snapshot.getLong(FIELD_DIAMONDS) ?: 0L) + diamonds.coerceAtLeast(0),
                     FIELD_CONVERSION_DATE to today,
-                    FIELD_CONVERSIONS_USED to usedOnAccount + conversionsUsedToday.coerceAtLeast(0)
+                    FIELD_CONVERSIONS_USED to (usedOnAccount.toLong() + conversionsUsedToday.coerceAtLeast(0)).coerceAtMost(ConversionRules.MAX_DAILY_LIMIT.toLong())
                 ),
                 SetOptions.merge()
             )

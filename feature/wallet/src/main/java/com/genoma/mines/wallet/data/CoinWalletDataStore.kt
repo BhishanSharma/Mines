@@ -191,7 +191,8 @@ class CoinWalletDataStore(
     override suspend fun convert(
         direction: ConversionDirection,
         dailyLimit: Int,
-        requestId: String
+        requestId: String,
+        gemUnits: Int
     ): RedeemResult {
         val now = clock()
         val today = IstCalendar.dateOf(now)
@@ -209,10 +210,10 @@ class CoinWalletDataStore(
             val gems = (prefs[DIAMONDS] ?: 0).toLong()
             val used = prefs.usedToday(today)
 
-            val decision = ConversionRules.decide(direction, coins, gems, used, dailyLimit)
+            val decision = ConversionRules.decide(direction, coins, gems, used, dailyLimit, gemUnits)
             result = RedeemResult(
                 success = decision is ConversionDecision.Approved,
-                message = ConversionRules.message(decision, direction, dailyLimit)
+                message = ConversionRules.message(decision, direction, dailyLimit, gemUnits)
             )
 
             if (decision !is ConversionDecision.Approved) return@edit

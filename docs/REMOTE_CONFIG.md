@@ -53,7 +53,7 @@ never alters the payout of a game in progress.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
-| `conversion_limit_daily` | Number | `3` | 0–1,000,000 in the app; 0–20 for signed-in writes under the checked-in rules | Next conversion | Successful conversions per IST day, shared by both directions. `0` disables conversions. Failed attempts never count. |
+| `conversion_limit_daily` | Number | `3` | 0–20 | Next conversion | 500-Coin / 1-Gem units exchanged per IST day, shared by both directions. A batch uses one unit per Gem exchanged. `0` disables conversions. Failed attempts never count. |
 
 The rate is fixed in code at 500 Coins = 1 Gem.
 
@@ -202,7 +202,6 @@ Examples that fit this model
 | Finding in the repository | Operational implication |
 |---|---|
 | Both wallet types can start at zero Coins while `minimum_start_coins` defaults to 20. | Verify a fresh account and a fresh guest can start playing before launching a welcome or gameplay event. Choose a zero-cost starting route or a trusted starter grant. |
-| `conversion_limit_daily` accepts up to 1,000,000 in the app. The checked-in Firestore rules cap the stored count at 20. | Publish at most 20 until the parser, tests, and server-side rules agree. Signed-in writes above the rules limit would fail even when the app accepts them. |
 | Guest and signed-in games use separate data paths. Existing game settlements and history can queue and retry independently. | Keep a campaign claim out of both guest flows. Validate duplicate claims, reconnect, account switching, and rollback before releasing wallet campaigns. |
 | The event banner is currently text-only and has no campaign ID or expiry. | Use it for an announcement now. Implement an event window and a supported destination before relying on it for a timed CTA. |
 

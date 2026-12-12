@@ -9,6 +9,26 @@ import org.junit.Test
 class ConversionRulesTest {
 
     @Test
+    fun batchesSpendOneDailyUnitPerGemInEitherDirection() {
+        assertEquals(
+            ConversionDecision.Approved(-1_000, 2, 3),
+            ConversionRules.decide(COINS_TO_GEMS, 1_000, 0, 1, 3, gemUnits = 2)
+        )
+        assertEquals(
+            ConversionDecision.Approved(1_500, -3, 3),
+            ConversionRules.decide(GEMS_TO_COINS, 0, 3, 0, 3, gemUnits = 3)
+        )
+        assertEquals(
+            ConversionDecision.Rejected(ConversionRejection.DAILY_LIMIT_REACHED),
+            ConversionRules.decide(GEMS_TO_COINS, 0, 3, 1, 3, gemUnits = 3)
+        )
+        assertEquals(
+            ConversionDecision.Rejected(ConversionRejection.INVALID_QUANTITY),
+            ConversionRules.decide(COINS_TO_GEMS, 1_000, 0, 0, 3, gemUnits = 0)
+        )
+    }
+
+    @Test
     fun `coins to gems at 500 to 1`() {
         val decision = ConversionRules.decide(COINS_TO_GEMS, coins = 500, gems = 0, usedToday = 0, dailyLimit = 3)
         assertEquals(ConversionDecision.Approved(coinsDelta = -500, gemsDelta = 1, usedTodayAfter = 1), decision)
@@ -104,7 +124,7 @@ class ConversionRulesTest {
     @Test
     fun `messages reflect the configured limit`() {
         val rejected = ConversionDecision.Rejected(ConversionRejection.DAILY_LIMIT_REACHED)
-        assertTrue(ConversionRules.message(rejected, COINS_TO_GEMS, 5).contains("all 5 conversions"))
-        assertTrue(ConversionRules.message(rejected, COINS_TO_GEMS, 1).contains("all 1 conversion "))
+        assertTrue(ConversionRules.message(rejected, COINS_TO_GEMS, 5).contains("allowance of 5 conversions"))
+        assertTrue(ConversionRules.message(rejected, COINS_TO_GEMS, 1).contains("allowance of 1 conversion."))
     }
 }
