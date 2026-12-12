@@ -30,6 +30,7 @@ defaults, allowed ranges and when each change takes effect.
 
 | Key | Type | Default | Range | Activation | Effect |
 |---|---|---|---|---|---|
+| `tournament_enabled` | Boolean | `false` | — | Immediate | Shows the Tournament icon on Home when enabled. Turning it off also returns players from Tournament to Home. |
 | `maintenance_mode` | Boolean | `false` | — | Immediate | Disables **Start Game** and shows a maintenance card on Home. A game already in progress is never interrupted. |
 | `maintenance_message` | String | "The game is temporarily unavailable. Please try again soon." | ≤ 300 chars; blank → default | Immediate | Text of the maintenance card and toast. |
 | `event_banner_enabled` | Boolean | `false` | — | Immediate | Shows the event banner on Home (only if the text is not blank). |
@@ -149,7 +150,7 @@ together. Keep persistent player benefits in an account record.
 | Store and cosmetics | Add curated featured item IDs, a campaign label, and visibility for shipped cosmetics. | Store uses IDs from its catalog and preserves access for existing owners. Free cosmetics, account discounts, prices, and ownership are validated by the backend. |
 | Rewarded ads | Add placement copy or a placement visibility switch as needed. Continue to use the existing ad and cap keys for public tuning. | Post-win offers use the game's captured terms. Life and Luck placement visibility can change while the app is open. Use AdMob and build configuration for ad IDs, and preserve SDK consent and earned-reward checks. |
 | Achievements, celebrations, profile | Add an event badge display switch and seasonal celebration copy or artwork selection. | Use shipped assets. Persist earned event badges and milestones as account data so they remain visible after event expiry. |
-| Tournament | Add a promotion switch and route for an implemented tournament. | The current tournament screen is a placeholder. A backend owns schedule, entry, standings, and prize eligibility before the event can accept players. |
+| Tournament | Use the existing visibility switch for the entry and add a release-ready tournament flow. | The current tournament screen is a placeholder. A backend owns schedule, entry, standings, and prize eligibility before the event can accept players. |
 | More Games and feedback | Add a curated list of shipped links and a campaign feedback entry when needed. | Validate allowed destinations and use the existing feedback screen. Keep sender identity and submission permissions in Firebase Auth and Firestore rules. |
 | Settings and rating prompt | Add a rating prompt kill switch and a bounded reminder interval if release operators need to tune frequency. | Apply to future prompts. Honor a player's existing dismissal and reminder state. Keep accessibility, sound, haptics, and theme preferences player-controlled. |
 | Account and offline guest mode | Add copy for online-only features or an account-service maintenance notice. | Startup still follows Android connectivity and Firebase Auth. Cached offers can be shown as informational. An offline guest cannot claim an account reward or queue a claim as a guest wallet write. |

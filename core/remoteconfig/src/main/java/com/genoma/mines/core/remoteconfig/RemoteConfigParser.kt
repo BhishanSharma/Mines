@@ -68,6 +68,7 @@ object RemoteConfigParser {
         const val STORE_FEATURED_ITEM = "store_featured_item"
         const val DEFAULT_BOARD_THEME_ID = "default_board_theme_id"
         const val NEW_THEME_ENABLED = "new_theme_enabled"
+        const val TOURNAMENT_ENABLED = "tournament_enabled"
         const val LUCK_ADS_FEATURE_ENABLED = "feature_luck_ads_enabled"
     }
 
@@ -124,6 +125,7 @@ object RemoteConfigParser {
         Keys.STORE_FEATURED_ITEM to D.storeFeaturedItem,
         Keys.DEFAULT_BOARD_THEME_ID to D.defaultBoardThemeId,
         Keys.NEW_THEME_ENABLED to D.newThemeEnabled,
+        Keys.TOURNAMENT_ENABLED to D.tournamentEnabled,
         Keys.LUCK_ADS_FEATURE_ENABLED to D.luckAdsFeatureEnabled
     )
 
@@ -251,6 +253,7 @@ object RemoteConfigParser {
                 truncate = false
             ).ifBlank { D.defaultBoardThemeId },
             newThemeEnabled = reader.bool(Keys.NEW_THEME_ENABLED, D.newThemeEnabled),
+            tournamentEnabled = reader.bool(Keys.TOURNAMENT_ENABLED, D.tournamentEnabled),
             luckAdsFeatureEnabled = reader.bool(
                 Keys.LUCK_ADS_FEATURE_ENABLED,
                 D.luckAdsFeatureEnabled

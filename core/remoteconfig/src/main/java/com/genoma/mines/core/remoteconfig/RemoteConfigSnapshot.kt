@@ -54,6 +54,7 @@ data class RemoteConfigSnapshot(
     val storeFeaturedItem: String = "",
     val defaultBoardThemeId: String = "board_classic_teal",
     val newThemeEnabled: Boolean = false,
+    val tournamentEnabled: Boolean = false,
     val luckAdsFeatureEnabled: Boolean = false
 ) {
     val lifeRegenIntervalMillis: Long

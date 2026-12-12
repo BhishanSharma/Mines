@@ -908,8 +908,10 @@ fun MinesweeperApp(
                         onHeartsClick = {
                             viewModel.openHeartsDialog()
                         },
-                        onOpenTournament = {
-                            screen = Screen.Tournament
+                        onOpenTournament = if (remoteConfig.tournamentEnabled) {
+                            { screen = Screen.Tournament }
+                        } else {
+                            null
                         },
                         hasPlayedGame = gameHistory.isNotEmpty(),
                         level = levelProgress.level,
@@ -1345,15 +1347,17 @@ fun MinesweeperApp(
                 }
 
                 is Screen.Tournament -> {
-                    TournamentScreen(
-                        onBackClick = {
-                            screen = Screen.Home
-                        },
-                        onPracticeClick = {
-                            screen = Screen.Home
-                            viewModel.startGame(selectedDifficulty)
-                        }
-                    )
+                    if (remoteConfig.tournamentEnabled) {
+                        TournamentScreen(
+                            onBackClick = { screen = Screen.Home },
+                            onPracticeClick = {
+                                screen = Screen.Home
+                                viewModel.startGame(selectedDifficulty)
+                            }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { screen = Screen.Home }
+                    }
                 }
 
                 /*
