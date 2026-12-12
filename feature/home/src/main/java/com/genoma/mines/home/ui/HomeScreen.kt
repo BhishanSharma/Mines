@@ -1,6 +1,5 @@
 package com.genoma.mines.home.ui
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -122,7 +121,7 @@ fun HomeScreen(
     // Formatted fastest win per difficulty; missing = no win yet.
     bestTimes: Map<Difficulty, String> = emptyMap(),
 
-    onOpenTournament: () -> Unit,
+    onOpenTournament: (() -> Unit)? = null,
     themeVariant: MinesThemeVariant = MinesThemeVariant.CLASSIC_TEAL,
 
     // Remote Config: maintenance blocks new games; the banner is informational.
@@ -316,14 +315,14 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
 
-                    // Medal, not trophy: the trophy icon is Achievements
-                    // in the bottom nav.
-                    IconPillButton(
-                        icon = Icons.Filled.MilitaryTech,
-                        contentDescription = "Tournament",
-                        onClick = onOpenTournament,
-                        filled = true
-                    )
+                    if (onOpenTournament != null) {
+                        IconPillButton(
+                            icon = Icons.Filled.MilitaryTech,
+                            contentDescription = "Tournament",
+                            onClick = onOpenTournament,
+                            filled = true
+                        )
+                    }
 
                     IconPillButton(
                         icon = Icons.Filled.Settings,
@@ -382,7 +381,9 @@ fun HomeScreen(
 
             if (luckSpinStatus != null) {
                 Spacer(modifier = Modifier.height(Spacing.optionGap))
-                LuckSpinEntry(status = luckSpinStatus, onClick = onOpenLuckSpin)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    LuckSpinButton(status = luckSpinStatus, onClick = onOpenLuckSpin)
+                }
             }
 
             // ---------- Hero: copy on the left, illustration on the right ----------
@@ -639,56 +640,6 @@ private fun HomeNoticeCard(
                 color = content
             )
         }
-    }
-}
-
-/** Entry point to the Luck Spin rewarded ad. [status] describes availability. */
-@Composable
-private fun LuckSpinEntry(
-    status: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .clickable(
-                onClickLabel = "Open Luck Spin",
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Casino,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(22.dp)
-        )
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Luck Spin",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer
-        )
     }
 }
 

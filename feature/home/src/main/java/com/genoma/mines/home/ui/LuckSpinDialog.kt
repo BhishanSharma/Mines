@@ -2,6 +2,10 @@ package com.genoma.mines.home.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,6 +50,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -181,20 +188,83 @@ internal fun targetRotation(current: Float, index: Int, slots: Int): Float {
     return base + 5 * 360f + (360f - slotCentre)
 }
 
-private val CoinGold = Color(0xFFF2C94C)
-private val CoinGoldDark = Color(0xFFE0B23A)
-private val GemBlue = Color(0xFF56CCF2)
-private val GemBlueDark = Color(0xFF3BAFD6)
-private val NoneGrey = Color(0xFFB0BEC5)
-private val NoneGreyDark = Color(0xFF9AA9B1)
+private val Brass = Color(0xFFF0C675)
+private val Wood = Color(0xFF381C19)
+private val RedPocket = Color(0xFFA52C42)
+private val BlackPocket = Color(0xFF29242C)
+private val GreenPocket = Color(0xFF17634D)
+private val Ivory = Color(0xFFFFF5DF)
 
-private fun slotColor(prize: LuckPrize, index: Int): Color {
-    val alt = index % 2 == 1
-    return when (prize.type) {
-        LuckPrizeType.COINS -> if (alt) CoinGoldDark else CoinGold
-        LuckPrizeType.GEMS -> if (alt) GemBlueDark else GemBlue
-        LuckPrizeType.NONE -> if (alt) NoneGreyDark else NoneGrey
+private fun slotColor(prize: LuckPrize, index: Int): Color = when (prize.type) {
+    LuckPrizeType.GEMS -> GreenPocket
+    LuckPrizeType.NONE -> BlackPocket
+    LuckPrizeType.COINS -> if (index % 2 == 0) RedPocket else Color(0xFF762038)
+}
+
+@Composable
+internal fun LuckSpinButton(status: String, onClick: () -> Unit) {
+    val spin = if (rememberReduceMotion()) null else {
+        rememberInfiniteTransition(label = "Luck Spin button").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+            label = "Roulette rotation"
+        )
     }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(64.dp).semantics {
+            contentDescription = "Luck Spin"
+            stateDescription = status
+        },
+        shape = CircleShape,
+        color = Wood,
+        shadowElevation = 8.dp
+    ) {
+        Box(contentAlignment = Alignment.TopCenter) {
+            Canvas(Modifier.size(64.dp)) {
+                val radius = size.minDimension / 2f
+                drawRim(radius)
+                rotate(spin?.value ?: 0f) {
+                    val pocketRadius = radius * 0.74f
+                    val bounds = Size(pocketRadius * 2f, pocketRadius * 2f)
+                    repeat(12) { index ->
+                        val color = when {
+                            index == 0 -> GreenPocket
+                            index % 2 == 0 -> BlackPocket
+                            else -> RedPocket
+                        }
+                        drawArc(
+                            color, -90f + index * 30f, 29f, useCenter = true,
+                            topLeft = center - Offset(pocketRadius, pocketRadius), size = bounds
+                        )
+                    }
+                    drawHub(radius)
+                }
+            }
+            WheelPointer(Modifier.padding(top = 3.dp).size(13.dp, 12.dp))
+        }
+    }
+}
+
+private fun DrawScope.drawRim(radius: Float) {
+    drawCircle(Wood, radius)
+    drawCircle(Brass, radius * 0.96f)
+    drawCircle(Color(0xFF93582E), radius * 0.92f)
+    drawCircle(Wood, radius * 0.88f)
+    repeat(24) { index ->
+        val angle = Math.toRadians(index * 15.0)
+        val stud = center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (radius * 0.83f)
+        drawCircle(Brass, radius * 0.013f, stud)
+    }
+    drawCircle(Brass, radius * 0.76f)
+}
+
+private fun DrawScope.drawHub(radius: Float) {
+    drawCircle(Brass, radius * 0.26f)
+    drawCircle(Wood, radius * 0.21f)
+    drawCircle(Color(0xFFB57738), radius * 0.12f)
+    drawCircle(Ivory, radius * 0.055f)
 }
 
 private fun LuckPrize.shortLabel(): String = when (type) {
@@ -216,8 +286,6 @@ private fun LuckWheel(
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val outline = MaterialTheme.colorScheme.surface
-    val labelColor = Color(0xFF1B2A33)
     val description = "Luck Spin wheel with ${prizes.size} slots: " +
             prizes.joinToString { it.longLabel() }
 
@@ -230,10 +298,12 @@ private fun LuckWheel(
 
         val sweep = 360f / prizes.size
         val diameter = size.minDimension
-        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-        val arcSize = Size(diameter, diameter)
-        val centre = Offset(size.width / 2f, size.height / 2f)
+        val centre = center
         val radius = diameter / 2f
+        val pocketRadius = radius * 0.74f
+        val topLeft = centre - Offset(pocketRadius, pocketRadius)
+        val arcSize = Size(pocketRadius * 2f, pocketRadius * 2f)
+        drawRim(radius)
 
         prizes.forEachIndexed { index, prize ->
             val start = -90f + index * sweep
@@ -246,23 +316,23 @@ private fun LuckWheel(
                 size = arcSize
             )
             drawArc(
-                color = outline,
+                color = Brass,
                 startAngle = start,
                 sweepAngle = sweep,
                 useCenter = true,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = 2.dp.toPx())
+                style = Stroke(width = 1.dp.toPx())
             )
 
             val mid = Math.toRadians((start + sweep / 2f).toDouble())
             val labelCentre = Offset(
-                x = centre.x + (radius * 0.64f * cos(mid)).toFloat(),
-                y = centre.y + (radius * 0.64f * sin(mid)).toFloat()
+                x = centre.x + (radius * 0.51f * cos(mid)).toFloat(),
+                y = centre.y + (radius * 0.51f * sin(mid)).toFloat()
             )
             val layout = textMeasurer.measure(
                 text = prize.shortLabel(),
-                style = TextStyle(color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = Ivory, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             )
             // Labels run outward along their slot.
             rotate(degrees = start + sweep / 2f + 90f, pivot = labelCentre) {
@@ -276,13 +346,12 @@ private fun LuckWheel(
             }
         }
 
-        drawCircle(color = outline, radius = radius * 0.12f, center = centre)
+        drawHub(radius)
     }
 }
 
 @Composable
 private fun WheelPointer(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.primary
     Canvas(modifier = modifier) {
         val path = Path().apply {
             moveTo(0f, 0f)
@@ -290,7 +359,8 @@ private fun WheelPointer(modifier: Modifier = Modifier) {
             lineTo(size.width / 2f, size.height)
             close()
         }
-        drawPath(path, color)
+        drawPath(path, Brass)
+        drawPath(path, Wood, style = Stroke(width = 1.dp.toPx()))
     }
 }
 
