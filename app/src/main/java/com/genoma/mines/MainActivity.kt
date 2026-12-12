@@ -1216,7 +1216,7 @@ fun MinesweeperApp(
                             isNewBestTime = isNewBestTime,
                             previousBestSeconds = previousBestSeconds,
                             boardTheme = equippedBoardTheme?.style,
-                            frostCellSkinEquipped = equippedCellSkin?.id == "cellskin_frost",
+                            cellSkinStyle = equippedCellSkin?.style,
                             // The offer was captured when this game started, so
                             // a Remote Config change mid-game can't change it.
                             showWinAdBonus = !isOffline && winAdBonusOffer != null &&

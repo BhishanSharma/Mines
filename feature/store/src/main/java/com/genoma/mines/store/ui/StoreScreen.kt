@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.genoma.mines.store.domain.AvatarStoreItem
 import com.genoma.mines.store.domain.BoardThemeItem
 import com.genoma.mines.store.domain.CellSkinItem
+import com.genoma.mines.store.domain.CellSkinStyle
 import com.genoma.mines.store.data.StoreCatalog
 import com.genoma.mines.store.domain.StoreCategory
 import com.genoma.mines.store.domain.StoreItemStates
@@ -561,7 +562,15 @@ private fun StoreItemPreview(item: StoreItem, modifier: Modifier = Modifier) {
         is CellSkinItem -> if (item.previewDrawableRes != null) {
             DrawableOrFallbackIcon(item.previewDrawableRes, Icons.Filled.GridView, modifier)
         } else {
-            FrostCellsPreview(modifier = modifier)
+            if (item.style == CellSkinStyle.FROST) {
+                FrostCellsPreview(modifier = modifier)
+            } else {
+                CellSkinDecoration(
+                    style = item.style,
+                    modifier = modifier.clip(RoundedCornerShape(10.dp))
+                        .background(item.style.hiddenColor ?: MaterialTheme.colorScheme.primaryContainer)
+                )
+            }
         }
 
         is AvatarStoreItem -> if (item.previewDrawableRes != null) {

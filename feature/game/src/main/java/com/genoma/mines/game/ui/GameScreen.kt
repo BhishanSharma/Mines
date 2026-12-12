@@ -95,6 +95,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.genoma.mines.store.domain.BoardThemeStyle
+import com.genoma.mines.store.domain.CellSkinStyle
+import com.genoma.mines.store.ui.CellSkinDecoration
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -148,7 +150,7 @@ fun GameScreen(
     onSettings: () -> Unit = {},
     onHowToPlay: () -> Unit = {},
     boardTheme: BoardThemeStyle? = null,
-    frostCellSkinEquipped: Boolean = false,
+    cellSkinStyle: CellSkinStyle? = null,
     themeVariant: MinesThemeVariant = MinesThemeVariant.CLASSIC_TEAL,
     showWinAdBonus: Boolean = false,
     winAdBonusAmount: Int = 50,
@@ -298,7 +300,7 @@ fun GameScreen(
                         showWrongFlags = status == GameStatus.LOST,
                         onResume = onPause,
                         boardTheme = boardTheme,
-                        frostCellSkinEquipped = frostCellSkinEquipped,
+                        cellSkinStyle = cellSkinStyle,
                         modifier = Modifier.width(boardSide)
                     )
                 }
@@ -989,7 +991,7 @@ private fun MineBoard(
     showWrongFlags: Boolean,
     onResume: () -> Unit,
     boardTheme: BoardThemeStyle?,
-    frostCellSkinEquipped: Boolean,
+    cellSkinStyle: CellSkinStyle?,
     modifier: Modifier = Modifier
 ) {
     // A thicker error-colored outline while flag mode is on, so the
@@ -1047,7 +1049,7 @@ private fun MineBoard(
                         },
                         showWrongFlag = showWrongFlags,
                         boardTheme = boardTheme,
-                        frostCellSkinEquipped = frostCellSkinEquipped
+                        cellSkinStyle = cellSkinStyle
                     )
                 }
             }
@@ -1119,7 +1121,7 @@ private fun MineCell(
     onLongPress: () -> Unit,
     showWrongFlag: Boolean,
     boardTheme: BoardThemeStyle?,
-    frostCellSkinEquipped: Boolean
+    cellSkinStyle: CellSkinStyle?
 ) {
     // After a loss every mine is revealed, but a mine the player correctly
     // flagged keeps showing its flag (on a hidden-style tile), so they can
@@ -1127,11 +1129,15 @@ private fun MineCell(
     val showsCorrectFlag = state.isFlagged && state.isMine && state.isRevealed && !state.isDetonated
     val looksHidden = !state.isRevealed || showsCorrectFlag
 
-    val revealedColor = boardTheme?.revealedCellColor ?: MaterialTheme.colorScheme.surface
+    val revealedColor = cellSkinStyle?.revealedColor
+        ?: boardTheme?.revealedCellColor
+        ?: MaterialTheme.colorScheme.surface
     val targetColor = when {
         // A strong red cell under the burst, so the losing move is obvious.
         state.isDetonated -> DetonatedCellRed
-        looksHidden -> boardTheme?.hiddenCellColor ?: MaterialTheme.colorScheme.primaryContainer
+        looksHidden -> cellSkinStyle?.hiddenColor
+            ?: boardTheme?.hiddenCellColor
+            ?: MaterialTheme.colorScheme.primaryContainer
         // Other mines revealed on a loss get a faint danger tint.
         state.isMine -> lerp(revealedColor, MinesCoral, 0.18f)
         else -> revealedColor
@@ -1160,8 +1166,8 @@ private fun MineCell(
             .clip(RoundedCornerShape(6.dp))
             .background(backgroundColor)
             .border(
-                width = if (frostCellSkinEquipped) 2.dp else 1.dp,
-                color = if (frostCellSkinEquipped) Color.White.copy(alpha = 0.65f) else borderColor,
+                width = if (cellSkinStyle == CellSkinStyle.FROST) 2.dp else 1.dp,
+                color = if (cellSkinStyle == CellSkinStyle.FROST) Color.White.copy(alpha = 0.65f) else borderColor,
                 shape = RoundedCornerShape(6.dp)
             )
             .combinedClickable(
@@ -1180,6 +1186,10 @@ private fun MineCell(
             },
         contentAlignment = Alignment.Center
     ) {
+        if (looksHidden && !state.isFlagged && cellSkinStyle?.hiddenColor != null) {
+            CellSkinDecoration(style = cellSkinStyle, modifier = Modifier.fillMaxSize())
+        }
+
         // Size cell content from the cell itself rather than fixed dp, so
         // it stays proportional on small phones and tablets alike.
         val flagSize = maxWidth * 0.76f

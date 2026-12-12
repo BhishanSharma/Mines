@@ -109,10 +109,13 @@ service cloud.firestore {
     function storeTrialsOk(data) {
       let trials = data.get('storeTrialEndsAt', {});
       return trials is map
-        && trials.keys().hasOnly(['board_deep_ocean', 'board_santa_christmas', 'cellskin_frost', 'avatar_robo', 'avatar_shinobi', 'avatar_demon_mage'])
+        && trials.keys().hasOnly(['board_deep_ocean', 'board_santa_christmas', 'cellskin_frost', 'cellskin_grassland', 'cellskin_coral_reef', 'cellskin_lava', 'avatar_robo', 'avatar_shinobi', 'avatar_demon_mage'])
         && trialExpiryOk(trials, 'board_deep_ocean')
         && trialExpiryOk(trials, 'board_santa_christmas')
         && trialExpiryOk(trials, 'cellskin_frost')
+        && trialExpiryOk(trials, 'cellskin_grassland')
+        && trialExpiryOk(trials, 'cellskin_coral_reef')
+        && trialExpiryOk(trials, 'cellskin_lava')
         && trialExpiryOk(trials, 'avatar_robo')
         && trialExpiryOk(trials, 'avatar_shinobi')
         && trialExpiryOk(trials, 'avatar_demon_mage');

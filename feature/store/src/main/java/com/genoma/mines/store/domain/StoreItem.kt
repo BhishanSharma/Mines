@@ -34,6 +34,7 @@ data class CellSkinItem(
     override val name: String,
     override val description: String,
     override val price: Int,
+    val style: CellSkinStyle = CellSkinStyle.FROST,
     val previewDrawableRes: Int? = null
 ) : StoreItem {
     override val category = StoreCategory.CELL_SKIN
