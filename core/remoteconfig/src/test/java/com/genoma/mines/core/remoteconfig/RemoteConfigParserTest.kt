@@ -72,6 +72,18 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun `gem pack catalog passes through and an oversized one falls back to the built-in packs`() {
+        val catalog = """[{"productId":"gems_500","gems":600}]"""
+
+        assertEquals("", parse().snapshot.gemPacksCatalogJson)
+        assertEquals(catalog, parse(Keys.GEM_PACKS_CATALOG to " $catalog ").snapshot.gemPacksCatalogJson)
+
+        val oversized = parse(Keys.GEM_PACKS_CATALOG to "[" + " ".repeat(5_000) + "]")
+        assertEquals("", oversized.snapshot.gemPacksCatalogJson)
+        assertTrue(oversized.issues.any { it.key == Keys.GEM_PACKS_CATALOG })
+    }
+
+    @Test
     fun `malformed numbers fall back to defaults instead of zero`() {
         val parsed = parse(
             Keys.EASY_WIN_REWARD to "fifty",

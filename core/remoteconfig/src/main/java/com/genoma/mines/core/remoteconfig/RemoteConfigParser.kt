@@ -76,6 +76,7 @@ object RemoteConfigParser {
         const val DELETE_ACCOUNT_ENABLED = "delete_account_enabled"
         const val LUCK_ADS_FEATURE_ENABLED = "feature_luck_ads_enabled"
         const val GEM_PACKS_ENABLED = "gem_packs_enabled"
+        const val GEM_PACKS_CATALOG = "gem_packs_catalog"
     }
 
     /** Inclusive ranges for numeric parameters. */
@@ -95,6 +96,8 @@ object RemoteConfigParser {
         const val MAX_BANNER_LENGTH = 140
         const val MAX_ITEM_ID_LENGTH = 64
         const val MAX_PRIZES_JSON_LENGTH = 8_192
+        // Same limit as GemPacks.MAX_CATALOG_LENGTH and the server.
+        const val MAX_GEM_CATALOG_JSON_LENGTH = 4_096
     }
 
     private val D = RemoteConfigSnapshot.DEFAULT
@@ -138,7 +141,8 @@ object RemoteConfigParser {
         Keys.TOURNAMENT_ENABLED to D.tournamentEnabled,
         Keys.DELETE_ACCOUNT_ENABLED to D.deleteAccountEnabled,
         Keys.LUCK_ADS_FEATURE_ENABLED to D.luckAdsFeatureEnabled,
-        Keys.GEM_PACKS_ENABLED to D.gemPacksEnabled
+        Keys.GEM_PACKS_ENABLED to D.gemPacksEnabled,
+        Keys.GEM_PACKS_CATALOG to D.gemPacksCatalogJson
     )
 
     fun parse(source: ConfigValueSource): ParsedRemoteConfig {
@@ -275,7 +279,13 @@ object RemoteConfigParser {
                 Keys.LUCK_ADS_FEATURE_ENABLED,
                 D.luckAdsFeatureEnabled
             ),
-            gemPacksEnabled = reader.bool(Keys.GEM_PACKS_ENABLED, D.gemPacksEnabled)
+            gemPacksEnabled = reader.bool(Keys.GEM_PACKS_ENABLED, D.gemPacksEnabled),
+            gemPacksCatalogJson = reader.string(
+                Keys.GEM_PACKS_CATALOG,
+                D.gemPacksCatalogJson,
+                Ranges.MAX_GEM_CATALOG_JSON_LENGTH,
+                truncate = false
+            )
         )
 
         val luckWeightTotal = snapshot.luckAdCoinProbability +

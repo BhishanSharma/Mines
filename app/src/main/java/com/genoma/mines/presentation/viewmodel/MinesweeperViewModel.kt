@@ -31,6 +31,7 @@ import com.genoma.mines.core.economy.GameSettlementRules
 import com.genoma.mines.core.economy.PendingSettlement
 import com.genoma.mines.core.economy.WalletTransaction
 import com.genoma.mines.core.economy.WalletTransactionType
+import com.genoma.mines.core.economy.GemPack
 import com.genoma.mines.core.economy.GemPacks
 import com.genoma.mines.billing.GemPurchaseVerifier
 import com.genoma.mines.billing.GemShopController
@@ -113,6 +114,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
@@ -469,33 +471,42 @@ class MinesweeperViewModel(
 
     // ---- Gem packs: real money through Google Play ----------------------
 
+    /** The Gem packs from Remote Config (gem_packs_catalog), or the built-in ones. */
+    private val gemPackCatalog: StateFlow<List<GemPack>> = remoteConfigFlow
+        .map { it.gemPacksCatalogJson }
+        .distinctUntilChanged()
+        .map(GemPacks::catalog)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, GemPacks.catalog(remoteConfig.gemPacksCatalogJson))
+
     private val gemShop = GemShopController(
         billing = (application as MinesApplication).gemBillingManager,
         verifier = GemPurchaseVerifier(),
         scope = viewModelScope,
         signedInUid = { (sessionManager.currentSession as? UserSession.Authenticated)?.firebaseUid },
+        catalog = { gemPackCatalog.value },
         onEvent = ::onGemShopEvent
     )
 
     /** The Store's Get Gems tab. */
     val gemShopState: StateFlow<GemShopUiState> = combine(
-        remoteConfigFlow.map { it.gemPacksEnabled },
+        combine(remoteConfigFlow.map { it.gemPacksEnabled }, gemPackCatalog, ::Pair),
         sessionManager.sessionFlow.map { it is UserSession.Authenticated },
         gemShop.prices,
         gemShop.pendingProductIds,
         combine(gemShop.loading, gemShop.busy) { loading, busy -> loading to busy }
-    ) { enabled, signedIn, prices, pending, (loading, busy) ->
+    ) { (enabled, catalog), signedIn, prices, pending, (loading, busy) ->
         GemShopUiState(
             available = enabled,
             signedIn = signedIn,
             loading = loading,
             busy = busy,
-            packs = GemPacks.all.map { pack ->
+            packs = GemPacks.offered(catalog).map { pack ->
                 GemPackOffer(
                     productId = pack.productId,
                     gems = pack.gems,
                     bonusGems = pack.bonusGems,
                     price = prices[pack.productId],
+                    badge = pack.badge,
                     pending = pack.productId in pending
                 )
             }
@@ -539,6 +550,13 @@ class MinesweeperViewModel(
                 .collect { uid ->
                     if (uid != null && remoteConfig.gemPacksEnabled) gemShop.refresh(loadPrices = false)
                 }
+        }
+
+        // A catalog change pushed while the app is open needs the new packs' prices.
+        viewModelScope.launch {
+            gemPackCatalog.drop(1).collect {
+                if (remoteConfig.gemPacksEnabled) gemShop.refresh(loadPrices = true)
+            }
         }
 
         viewModelScope.launch {

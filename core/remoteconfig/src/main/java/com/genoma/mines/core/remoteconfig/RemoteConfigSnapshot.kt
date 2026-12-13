@@ -62,7 +62,10 @@ data class RemoteConfigSnapshot(
     val deleteAccountEnabled: Boolean = true,
     val luckAdsFeatureEnabled: Boolean = false,
     // Off until the verifyGemPurchase function and the Play Console products exist.
-    val gemPacksEnabled: Boolean = false
+    val gemPacksEnabled: Boolean = false,
+    // Gem packs on sale and the Gems each adds, as JSON (GemPacks.parse).
+    // Blank means the built-in packs. The server reads the same value.
+    val gemPacksCatalogJson: String = ""
 ) {
     val lifeRegenIntervalMillis: Long
         get() = lifeRegenIntervalMinutes * 60_000L

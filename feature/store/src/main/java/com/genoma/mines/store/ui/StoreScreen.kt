@@ -371,7 +371,12 @@ private fun GemPacksPanel(
             }
         }
 
-        state.packs.forEach { pack ->
+        // Once Google Play has answered, packs it doesn't sell (not created or
+        // not active in Play Console) are left out instead of showing forever.
+        val playAnswered = !state.loading && state.packs.any { it.price != null }
+        val packs = if (playAnswered) state.packs.filter { it.price != null || it.pending } else state.packs
+
+        packs.forEach { pack ->
             GemPackRow(
                 pack = pack,
                 loading = state.loading,
@@ -380,9 +385,16 @@ private fun GemPacksPanel(
             )
         }
 
-        if (!state.loading && state.packs.isNotEmpty() && state.packs.all { it.price == null }) {
+        val unavailableNote = when {
+            state.packs.isEmpty() -> "No Gem packs are on sale right now. Check back soon."
+            !state.loading && state.packs.all { it.price == null } ->
+                "Gem packs aren't available right now. Check that you're online and signed in to the Play Store."
+
+            else -> null
+        }
+        if (unavailableNote != null) {
             Text(
-                text = "Gem packs aren't available right now. Check that you're online and signed in to the Play Store.",
+                text = unavailableNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -425,11 +437,29 @@ private fun GemPackRow(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "$gems Gems",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "$gems Gems",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    pack.badge?.let { badge ->
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
                 when {
                     pack.pending -> Text(
                         text = "Payment pending",
@@ -937,7 +967,8 @@ private fun GemPacksPanelPreview() {
                 packs = listOf(
                     GemPackOffer("gems_500", 500, 0, "₹100.00"),
                     GemPackOffer("gems_1300", 1_300, 50, "₹250.00"),
-                    GemPackOffer("gems_2750", 2_750, 250, "₹500.00", pending = true)
+                    GemPackOffer("gems_2750", 2_750, 250, "₹500.00", badge = "Best value"),
+                    GemPackOffer("gems_6000", 6_000, 1_000, "₹1,000.00", pending = true)
                 )
             ),
             onBuy = {}
