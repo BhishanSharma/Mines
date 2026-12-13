@@ -499,6 +499,7 @@ fun MinesweeperApp(
     val diamonds by viewModel.diamonds.collectAsState()
     val redeemStatus by viewModel.redeemStatus.collectAsState()
     val redeemResultMessage by viewModel.redeemResultMessage.collectAsState()
+    val gemShopState by viewModel.gemShopState.collectAsState()
     val ownedStoreItemIds by viewModel.ownedStoreItemIds.collectAsState()
     val activeStoreTrialIds by viewModel.activeStoreTrialIds.collectAsState()
     val defaultThemeId by viewModel.defaultBoardThemeId.collectAsState()
@@ -613,6 +614,8 @@ fun MinesweeperApp(
             }
 
             is Screen.Store -> {
+                // Gem pack prices, and Gems for any purchase left open.
+                viewModel.refreshGemShop()
                 historyLoading = true
                 statisticsLoading = true
                 gameHistory = viewModel.loadGameHistory()
@@ -1451,7 +1454,10 @@ fun MinesweeperApp(
                         onUnequip = { item -> viewModel.unequipStoreItem(item) },
                         onResetToDefaults = { viewModel.resetCosmeticsToDefault() },
                         defaultBoardThemeId = defaultThemeId,
-                        hasBoardThemeOverride = selectedThemeId != null
+                        hasBoardThemeOverride = selectedThemeId != null,
+                        gemShop = gemShopState,
+                        // Google Play's purchase sheet opens over this activity.
+                        onBuyGemPack = { productId -> viewModel.buyGemPack(activity, productId) }
                     )
                     avatarPairId?.takeIf { it in ownedStoreItemIds }?.let { itemId ->
                         AvatarPickerDialog(

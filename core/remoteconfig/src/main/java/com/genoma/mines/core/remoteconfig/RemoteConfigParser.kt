@@ -75,6 +75,7 @@ object RemoteConfigParser {
         const val TOURNAMENT_ENABLED = "tournament_enabled"
         const val DELETE_ACCOUNT_ENABLED = "delete_account_enabled"
         const val LUCK_ADS_FEATURE_ENABLED = "feature_luck_ads_enabled"
+        const val GEM_PACKS_ENABLED = "gem_packs_enabled"
     }
 
     /** Inclusive ranges for numeric parameters. */
@@ -136,7 +137,8 @@ object RemoteConfigParser {
         Keys.NEW_THEME_ENABLED to D.newThemeEnabled,
         Keys.TOURNAMENT_ENABLED to D.tournamentEnabled,
         Keys.DELETE_ACCOUNT_ENABLED to D.deleteAccountEnabled,
-        Keys.LUCK_ADS_FEATURE_ENABLED to D.luckAdsFeatureEnabled
+        Keys.LUCK_ADS_FEATURE_ENABLED to D.luckAdsFeatureEnabled,
+        Keys.GEM_PACKS_ENABLED to D.gemPacksEnabled
     )
 
     fun parse(source: ConfigValueSource): ParsedRemoteConfig {
@@ -272,7 +274,8 @@ object RemoteConfigParser {
             luckAdsFeatureEnabled = reader.bool(
                 Keys.LUCK_ADS_FEATURE_ENABLED,
                 D.luckAdsFeatureEnabled
-            )
+            ),
+            gemPacksEnabled = reader.bool(Keys.GEM_PACKS_ENABLED, D.gemPacksEnabled)
         )
 
         val luckWeightTotal = snapshot.luckAdCoinProbability +

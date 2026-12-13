@@ -150,6 +150,8 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.analytics)
+    // Calls the verifyGemPurchase Cloud Function.
+    implementation(libs.firebase.functions)
     // App Check: Play Integrity in release, debug provider in debug builds.
     releaseImplementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
@@ -157,6 +159,9 @@ dependencies {
     // Google Mobile Ads Next-Gen + consent (UMP)
     implementation(libs.gma.nextgen)
     implementation(libs.google.ump)
+
+    // Google Play Billing: real-money Gem packs
+    implementation(libs.play.billing)
 
     // Tests
     testImplementation(libs.junit)

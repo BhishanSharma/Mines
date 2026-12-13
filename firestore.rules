@@ -233,7 +233,10 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Everything else is closed.
+    // Everything else is closed. That includes gemPurchases/{tokenHash}:
+    // only the verifyGemPurchase Cloud Function (Admin SDK) reads or writes
+    // it, and only it can add purchased Gems, as REAL_MONEY_PURCHASE and
+    // PURCHASE_REFUND ledger entries are not in the client's list above.
     match /{document=**} {
       allow read, write: if false;
     }

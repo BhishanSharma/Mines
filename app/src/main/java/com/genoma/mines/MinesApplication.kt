@@ -3,6 +3,7 @@ package com.genoma.mines
 import android.app.Application
 import com.genoma.mines.ads.AdConsentManager
 import com.genoma.mines.ads.RewardedAdsManager
+import com.genoma.mines.billing.GemBillingManager
 import com.genoma.mines.core.remoteconfig.RemoteConfigManager
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
@@ -25,6 +26,9 @@ class MinesApplication : Application() {
 
     lateinit var adConsentManager: AdConsentManager
         private set
+
+    /** One Google Play Billing connection for the whole app; connects on first use. */
+    val gemBillingManager: GemBillingManager by lazy { GemBillingManager(this) }
 
     private val applicationScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)

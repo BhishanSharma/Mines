@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,6 +80,8 @@ import com.genoma.mines.store.domain.StoreItemAction
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
 import com.genoma.mines.store.domain.StoreItem
+import com.genoma.mines.store.domain.GemPackOffer
+import com.genoma.mines.store.domain.GemShopUiState
 import com.genoma.mines.core.theme.MinesTheme
 
 private object StoreSpacing {
@@ -119,9 +122,14 @@ fun StoreScreen(
     onUnequip: (StoreItem) -> Unit = {},
     onResetToDefaults: () -> Unit = {},
     defaultBoardThemeId: String = StoreCatalog.DEFAULT_BOARD_THEME_ID,
-    hasBoardThemeOverride: Boolean = equippedBoardThemeId != defaultBoardThemeId
+    hasBoardThemeOverride: Boolean = equippedBoardThemeId != defaultBoardThemeId,
+    // Real-money Gem packs; the tab shows only while they're available.
+    gemShop: GemShopUiState = GemShopUiState(),
+    onBuyGemPack: (productId: String) -> Unit = {}
 ) {
-    var exchangeSelected by rememberSaveable { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_ITEMS) }
+    // Falls back to Items if Get Gems is turned off while it's open.
+    val tab = if (selectedTab == TAB_GEMS && !gemShop.available) TAB_ITEMS else selectedTab
     var categoryFilter by rememberSaveable { mutableStateOf<StoreCategory?>(null) }
 
     ScreenSurface(
@@ -155,22 +163,34 @@ fun StoreScreen(
 
             Spacer(modifier = Modifier.height(StoreSpacing.barToContent))
 
-            TabRow(selectedTabIndex = if (exchangeSelected) 1 else 0) {
+            TabRow(selectedTabIndex = tab) {
                 Tab(
-                    selected = !exchangeSelected,
-                    onClick = { exchangeSelected = false },
+                    selected = tab == TAB_ITEMS,
+                    onClick = { selectedTab = TAB_ITEMS },
                     text = { Text("Items") }
                 )
                 Tab(
-                    selected = exchangeSelected,
-                    onClick = { exchangeSelected = true },
+                    selected = tab == TAB_EXCHANGE,
+                    onClick = { selectedTab = TAB_EXCHANGE },
                     text = { Text("Exchange") }
                 )
+                if (gemShop.available) {
+                    Tab(
+                        selected = tab == TAB_GEMS,
+                        onClick = { selectedTab = TAB_GEMS },
+                        text = { Text("Get Gems") }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(StoreSpacing.rowGap))
 
-            if (exchangeSelected) {
+            if (tab == TAB_GEMS) {
+                GemPacksPanel(state = gemShop, onBuy = onBuyGemPack)
+                return@Column
+            }
+
+            if (tab == TAB_EXCHANGE) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     ExchangeCard(
                         coinBalance = coinBalance,
@@ -310,6 +330,130 @@ fun StoreScreen(
                         .align(Alignment.CenterHorizontally)
                         .padding(bottom = StoreSpacing.sectionGap)
                 )
+            }
+        }
+    }
+}
+
+private const val TAB_ITEMS = 0
+private const val TAB_EXCHANGE = 1
+private const val TAB_GEMS = 2
+
+@Composable
+private fun GemPacksPanel(
+    state: GemShopUiState,
+    onBuy: (productId: String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(StoreSpacing.rowGap)
+    ) {
+        Text(
+            text = "Gems unlock themes, cell skins and avatars.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (!state.signedIn) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = "Sign in with Google to buy Gems. They're saved to your account, so you keep them on any phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        }
+
+        state.packs.forEach { pack ->
+            GemPackRow(
+                pack = pack,
+                loading = state.loading,
+                enabled = state.signedIn && !state.busy,
+                onBuy = { onBuy(pack.productId) }
+            )
+        }
+
+        if (!state.loading && state.packs.isNotEmpty() && state.packs.all { it.price == null }) {
+            Text(
+                text = "Gem packs aren't available right now. Check that you're online and signed in to the Play Store.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Text(
+            text = "Payments are handled by Google Play. Gems are added as soon as Google Play confirms the payment.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = StoreSpacing.sectionGap)
+        )
+    }
+}
+
+@Composable
+private fun GemPackRow(
+    pack: GemPackOffer,
+    loading: Boolean,
+    enabled: Boolean,
+    onBuy: () -> Unit
+) {
+    val gems = "%,d".format(pack.gems)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Diamond,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "$gems Gems",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                when {
+                    pack.pending -> Text(
+                        text = "Payment pending",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+
+                    pack.bonusGems > 0 -> Text(
+                        text = "Includes +%,d bonus".format(pack.bonusGems),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            val price = pack.price
+            Button(
+                onClick = onBuy,
+                enabled = enabled && price != null && !pack.pending,
+                modifier = Modifier.semantics {
+                    contentDescription = if (price != null) "Buy $gems Gems for $price" else "$gems Gems unavailable"
+                }
+            ) {
+                Text(text = price ?: if (loading) "…" else "Unavailable")
             }
         }
     }
@@ -781,6 +925,25 @@ private fun StatusChip(text: String, container: Color, content: Color) {
 }
 
 private fun String.toComposeColor(): Color = Color(AndroidColor.parseColor(this))
+
+@MinesPreviews
+@Composable
+private fun GemPacksPanelPreview() {
+    MinesTheme {
+        GemPacksPanel(
+            state = GemShopUiState(
+                available = true,
+                signedIn = true,
+                packs = listOf(
+                    GemPackOffer("gems_500", 500, 0, "₹100.00"),
+                    GemPackOffer("gems_1300", 1_300, 50, "₹250.00"),
+                    GemPackOffer("gems_2750", 2_750, 250, "₹500.00", pending = true)
+                )
+            ),
+            onBuy = {}
+        )
+    }
+}
 
 @MinesPreviews
 @Composable

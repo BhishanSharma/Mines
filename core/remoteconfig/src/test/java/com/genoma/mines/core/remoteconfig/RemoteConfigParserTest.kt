@@ -65,6 +65,13 @@ class RemoteConfigParserTest {
     }
 
     @Test
+    fun `gem packs stay off until turned on remotely`() {
+        assertFalse(parse().snapshot.gemPacksEnabled)
+        assertTrue(parse(Keys.GEM_PACKS_ENABLED to "true").snapshot.gemPacksEnabled)
+        assertFalse(parse(Keys.GEM_PACKS_ENABLED to "false").snapshot.gemPacksEnabled)
+    }
+
+    @Test
     fun `malformed numbers fall back to defaults instead of zero`() {
         val parsed = parse(
             Keys.EASY_WIN_REWARD to "fifty",

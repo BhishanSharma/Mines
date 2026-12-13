@@ -11,8 +11,11 @@ enum class WalletTransactionType(val label: String) {
     GEMS_TO_COINS("Gems to Coins"),
     STORE_PURCHASE("Store purchase"),
     HEART_REFILL("Heart refill"),
-    REAL_MONEY_PURCHASE("Purchase"),
-    GUEST_MIGRATION("Guest progress synced");
+    REAL_MONEY_PURCHASE("Gems purchased"),
+    GUEST_MIGRATION("Guest progress synced"),
+
+    /** Written by the server when Google Play reports a Gem pack refunded. */
+    PURCHASE_REFUND("Purchase refunded");
 
     companion object {
         fun fromName(name: String): WalletTransactionType? =

@@ -116,6 +116,7 @@ moving the clock to a new day resets the local counts.
 | `store_featured_item` | String | `""` | ≤ 64 chars; must be a catalog id | Immediate | Puts a FEATURED tag on that item and lists it first in its category. Unknown ids are ignored. Ids: `board_classic_teal`, `board_deep_ocean`, `board_santa_christmas`, `cellskin_frost`, `cellskin_grassland`, `cellskin_coral_reef`, `cellskin_lava`, `avatar_robo`, `avatar_shinobi`, `avatar_demon_mage`. |
 | `default_board_theme_id` | String | `board_classic_teal` | Shipped board theme ID (≤ 64 chars) | Immediate | Sets the app and board theme for players who follow the default. Use `board_santa_christmas` for Christmas or `board_deep_ocean` for Deep Ocean. Blank or unknown IDs fall back to Classic Teal. |
 | `new_theme_enabled` | Boolean | `false` | — | Immediate | Lists Santa Christmas (`board_santa_christmas`) in the Store for 10 Gems. Owners can still see and equip it after the flag is turned off. |
+| `gem_packs_enabled` | Boolean | `false` | — | Immediate | Shows the Store's **Get Gems** tab, which sells Gem packs for real money through Google Play. Turn it on only after the `verifyGemPurchase` Cloud Function is deployed and the Play Console products exist (see `docs/GEM_PURCHASES.md`). Turning it off hides the tab, but purchases already paid for are still finished and their Gems added. |
 
 Use `store_item_offers` to configure normal prices and save discount values. Set `store_discounts_enabled` to `true` to activate the saved discounts. Turning it off restores the normal prices without clearing the offers.
 

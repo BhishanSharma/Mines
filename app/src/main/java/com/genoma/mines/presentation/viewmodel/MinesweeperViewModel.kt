@@ -1,5 +1,6 @@
 package com.genoma.mines.presentation.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -30,6 +31,10 @@ import com.genoma.mines.core.economy.GameSettlementRules
 import com.genoma.mines.core.economy.PendingSettlement
 import com.genoma.mines.core.economy.WalletTransaction
 import com.genoma.mines.core.economy.WalletTransactionType
+import com.genoma.mines.core.economy.GemPacks
+import com.genoma.mines.billing.GemPurchaseVerifier
+import com.genoma.mines.billing.GemShopController
+import com.genoma.mines.billing.GemShopEvent
 import com.genoma.mines.economy.FirestoreSettlementRepository
 import com.genoma.mines.economy.HeartRefillResult
 import com.genoma.mines.economy.HeartRefillService
@@ -77,6 +82,8 @@ import com.genoma.mines.store.domain.AvatarStoreItem
 import com.genoma.mines.store.domain.BoardThemeItem
 import com.genoma.mines.store.domain.CellSkinItem
 import com.genoma.mines.store.domain.StoreItem
+import com.genoma.mines.store.domain.GemPackOffer
+import com.genoma.mines.store.domain.GemShopUiState
 import com.genoma.mines.store.data.StoreCatalog
 import com.genoma.mines.session.UserSession
 import com.genoma.mines.userfeedback.data.FeedbackSubmission
@@ -105,6 +112,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
@@ -459,9 +467,79 @@ class MinesweeperViewModel(
 
     private var luckSpinNonce = 0
 
+    // ---- Gem packs: real money through Google Play ----------------------
+
+    private val gemShop = GemShopController(
+        billing = (application as MinesApplication).gemBillingManager,
+        verifier = GemPurchaseVerifier(),
+        scope = viewModelScope,
+        signedInUid = { (sessionManager.currentSession as? UserSession.Authenticated)?.firebaseUid },
+        onEvent = ::onGemShopEvent
+    )
+
+    /** The Store's Get Gems tab. */
+    val gemShopState: StateFlow<GemShopUiState> = combine(
+        remoteConfigFlow.map { it.gemPacksEnabled },
+        sessionManager.sessionFlow.map { it is UserSession.Authenticated },
+        gemShop.prices,
+        gemShop.pendingProductIds,
+        combine(gemShop.loading, gemShop.busy) { loading, busy -> loading to busy }
+    ) { enabled, signedIn, prices, pending, (loading, busy) ->
+        GemShopUiState(
+            available = enabled,
+            signedIn = signedIn,
+            loading = loading,
+            busy = busy,
+            packs = GemPacks.all.map { pack ->
+                GemPackOffer(
+                    productId = pack.productId,
+                    gems = pack.gems,
+                    bonusGems = pack.bonusGems,
+                    price = prices[pack.productId],
+                    pending = pack.productId in pending
+                )
+            }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GemShopUiState())
+
+    /** Loads Gem pack prices and finishes purchases left open. Call when the Store opens. */
+    fun refreshGemShop() {
+        gemShop.refresh(loadPrices = remoteConfig.gemPacksEnabled)
+    }
+
+    fun buyGemPack(activity: Activity, productId: String) {
+        if (!remoteConfig.gemPacksEnabled) return
+        gemShop.buy(activity, productId)
+    }
+
+    private fun onGemShopEvent(event: GemShopEvent) {
+        when (event) {
+            is GemShopEvent.GemsAdded -> {
+                _redeemResultMessage.value = "%,d Gems added to your wallet. Thank you!".format(event.gems)
+                feedback.achievementUnlocked(
+                    soundEnabled = _soundEnabled.value,
+                    hapticsEnabled = _hapticsEnabled.value
+                )
+            }
+
+            is GemShopEvent.Message -> _redeemResultMessage.value = event.text
+        }
+    }
+
     init {
         loadSettings()
         watchForSettlementRetries()
+
+        // A purchase left open (app closed mid-check, or paid while signed
+        // out) is finished as soon as its account is signed in.
+        viewModelScope.launch {
+            sessionManager.sessionFlow
+                .map { (it as? UserSession.Authenticated)?.firebaseUid }
+                .distinctUntilChanged()
+                .collect { uid ->
+                    if (uid != null && remoteConfig.gemPacksEnabled) gemShop.refresh(loadPrices = false)
+                }
+        }
 
         viewModelScope.launch {
             try {
