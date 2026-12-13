@@ -85,6 +85,18 @@ import com.genoma.mines.core.theme.MinesThemeVariant
 import com.genoma.mines.life.domain.LifeStatus
 import com.genoma.mines.life.ui.HeartsIndicator
 import com.genoma.mines.profile.domain.AvatarOption
+import com.genoma.mines.specialboard.ui.SpecialBoardModeCard
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.GridView
+import com.genoma.mines.core.theme.BestTimeGold
 
 
 private object Spacing {
@@ -130,7 +142,12 @@ fun HomeScreen(
 
     // Luck Spin entry point; null hides it (feature disabled or unavailable).
     luckSpinStatus: String? = null,
-    onOpenLuckSpin: () -> Unit = {}
+    onOpenLuckSpin: () -> Unit = {},
+
+    // Special Board: the endless board replaces the difficulty cards while
+    // selected. A null toggle hides the "Special Board" button.
+    specialBoardSelected: Boolean = false,
+    onSpecialBoardToggle: (() -> Unit)? = null
 ) {
     ScreenSurface(
         modifier = Modifier.fillMaxSize(),
@@ -467,43 +484,75 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
-                Text(
-                    text = "CHOOSE DIFFICULTY",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                AnimatedContent(
+                    targetState = specialBoardSelected,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "modeTitle"
+                ) { special ->
+                    Text(
+                        text = if (special) "SPECIAL BOARD" else "CHOOSE DIFFICULTY",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (onSpecialBoardToggle != null) {
+                    SpecialBoardToggle(
+                        specialSelected = specialBoardSelected,
+                        onClick = onSpecialBoardToggle
+                    )
+                }
             }
 
             Spacer(
                 modifier = Modifier.height(Spacing.optionGap)
             )
 
-            // ---------- Difficulty cards ----------
-            // IntrinsicSize.Min + fillMaxHeight keeps all three cards the
-            // same height even when one card's text wraps and another's
-            // doesn't.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-
-                Difficulty.entries.forEach { difficulty ->
-
-                    DifficultyOption(
-                        difficulty = difficulty,
-                        bestTime = bestTimes[difficulty],
-                        selected = selectedDifficulty == difficulty,
-                        onClick = {
-                            onDifficultySelected(difficulty)
-                        },
+            // ---------- Difficulty cards / Special Board ----------
+            // Special Board slides in from the right over the classic cards,
+            // and back out the same way.
+            AnimatedContent(
+                targetState = specialBoardSelected,
+                transitionSpec = {
+                    val direction = if (targetState) 1 else -1
+                    (slideInHorizontally(tween(320)) { width -> direction * width } + fadeIn(tween(320)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(320)) { width -> -direction * width } + fadeOut(tween(200))
+                        )
+                        .using(SizeTransform(clip = true))
+                },
+                label = "boardMode"
+            ) { special ->
+                if (special) {
+                    SpecialBoardModeCard(modifier = Modifier.fillMaxWidth())
+                } else {
+                    // IntrinsicSize.Min + fillMaxHeight keeps all three cards
+                    // the same height even when one card's text wraps and
+                    // another's doesn't.
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+
+                        Difficulty.entries.forEach { difficulty ->
+
+                            DifficultyOption(
+                                difficulty = difficulty,
+                                bestTime = bestTimes[difficulty],
+                                selected = selectedDifficulty == difficulty,
+                                onClick = {
+                                    onDifficultySelected(difficulty)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
                 }
             }
 
@@ -516,7 +565,8 @@ fun HomeScreen(
                 hasHearts = lifeStatus.hasHearts,
                 underMaintenance = maintenanceMessage != null,
                 onStartGame = onStartGame,
-                onRefillHearts = onHeartsClick
+                onRefillHearts = onHeartsClick,
+                startLabel = if (specialBoardSelected) "Play Endless Board" else "Start Game"
             )
         }
     }
@@ -533,7 +583,8 @@ private fun StartGameButton(
     hasHearts: Boolean,
     underMaintenance: Boolean,
     onStartGame: () -> Unit,
-    onRefillHearts: () -> Unit
+    onRefillHearts: () -> Unit,
+    startLabel: String = "Start Game"
 ) {
     val containerColor = when {
         underMaintenance -> MaterialTheme.colorScheme.surfaceVariant
@@ -579,13 +630,63 @@ private fun StartGameButton(
         Text(
             text = when {
                 underMaintenance -> "Under maintenance"
-                hasHearts -> "Start Game"
+                hasHearts -> startLabel
                 else -> "Out of hearts · Refill"
             },
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = contentColor
         )
+    }
+}
+
+/**
+ * Switches the "Choose Difficulty" area between the classic cards and the
+ * endless Special Board. It names the mode a tap switches to.
+ */
+@Composable
+private fun SpecialBoardToggle(
+    specialSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val accent = if (specialSelected) MaterialTheme.colorScheme.primary else BestTimeGold
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.12f))
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (specialSelected) "Show classic difficulties" else "Show Special Board",
+                onClick = onClick
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AnimatedContent(
+            targetState = specialSelected,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "specialToggle"
+        ) { special ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (special) Icons.Filled.GridView else Icons.Filled.AllInclusive,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Text(
+                    text = if (special) "Classic" else "Special Board",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }
 
@@ -1036,7 +1137,26 @@ private fun HomeScreenPreview() {
             level = 3,
             currentXp = 40,
             xpForNextLevel = 150,
-            bestTimes = mapOf(Difficulty.EASY to "01:12")
+            bestTimes = mapOf(Difficulty.EASY to "01:12"),
+            onSpecialBoardToggle = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun HomeScreenSpecialBoardPreview() {
+    MinesTheme {
+        HomeScreen(
+            selectedDifficulty = Difficulty.EASY,
+            onDifficultySelected = {},
+            onStartGame = {},
+            onOpenSettings = {},
+            onOpenProfile = {},
+            username = "Alan",
+            hasPlayedGame = true,
+            specialBoardSelected = true,
+            onSpecialBoardToggle = {}
         )
     }
 }

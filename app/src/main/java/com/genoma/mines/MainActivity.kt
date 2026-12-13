@@ -73,6 +73,7 @@ import com.genoma.mines.game.ui.GameScreen
 import com.genoma.mines.game.ui.HistoryScreen
 import com.genoma.mines.home.ui.HomeScreen
 import com.genoma.mines.home.ui.displayName
+import com.genoma.mines.specialboard.ui.SpecialBoardScreen
 import com.genoma.mines.game.ui.HowToPlayScreen
 import com.genoma.mines.auth.ui.LoginScreen
 import com.genoma.mines.profile.domain.AvatarOption
@@ -122,6 +123,7 @@ private sealed class Screen {
     object Store : Screen()
     object Tournament : Screen()
     data class Game(val difficulty: Difficulty) : Screen()
+    object SpecialBoard : Screen()
 }
 
 /**
@@ -145,6 +147,7 @@ private val ScreenSaver = Saver<Screen, String>(
             Screen.Store -> "Store"
             Screen.Tournament -> "Tournament"
             is Screen.Game -> "Game:${screen.difficulty.name}"
+            Screen.SpecialBoard -> "SpecialBoard"
         }
     },
     restore = { saved ->
@@ -167,6 +170,7 @@ private val ScreenSaver = Saver<Screen, String>(
             "Store" -> Screen.Store
             "Tournament" -> Screen.Tournament
             "Game" -> difficulty?.let { Screen.Game(it) } ?: Screen.Home
+            "SpecialBoard" -> Screen.SpecialBoard
             else -> Screen.Login
         }
     }
@@ -408,6 +412,11 @@ fun MinesweeperApp(
         mutableStateOf(Difficulty.EASY)
     }
 
+    // Home shows the endless Special Board instead of the difficulty cards.
+    var specialBoardSelected by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     var gameHistory by remember {
         mutableStateOf<List<GameHistoryItem>>(emptyList())
     }
@@ -427,6 +436,7 @@ fun MinesweeperApp(
     val soundEnabled by viewModel.soundEnabled.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val gameState by viewModel.gameState.collectAsState()
+    val specialRun by viewModel.specialRun.collectAsState()
     val ratingPromptOwner by viewModel.ratingPromptOwner.collectAsState()
     val rewardedAdState by app.rewardedAdsManager.state.collectAsState()
     val winBonusAdState by app.winBonusAdsManager.state.collectAsState()
@@ -573,6 +583,15 @@ fun MinesweeperApp(
         }
     }
 
+    // Same for the Special Board: Home moves to it once the run exists. The
+    // view model's live value is checked so leaving a run can't bounce back.
+    val hasSpecialRun = specialRun != null
+    LaunchedEffect(hasSpecialRun, screen) {
+        if (viewModel.specialRun.value != null && screen is Screen.Home) {
+            screen = Screen.SpecialBoard
+        }
+    }
+
     LaunchedEffect(screen, remoteConfig.conversionLimitDaily, coins, diamonds) {
         if (screen is Screen.Store) {
             while (true) {
@@ -682,17 +701,19 @@ fun MinesweeperApp(
     // from if it's still running.
     fun exitDetour(fallback: Screen) {
         val state = gameState
-        screen = if (returnToGame && state != null) {
-            Screen.Game(state.difficulty)
-        } else {
-            fallback
+        screen = when {
+            returnToGame && state != null -> Screen.Game(state.difficulty)
+            returnToGame && specialRun != null -> Screen.SpecialBoard
+            else -> fallback
         }
         returnToGame = false
     }
 
-    // Game handles back itself so it can confirm before forfeiting a heart.
+    // Game and Special Board handle back themselves, so they can confirm
+    // before the player leaves.
     BackHandler(
-        enabled = screen !is Screen.Home && screen !is Screen.Login && screen !is Screen.Game
+        enabled = screen !is Screen.Home && screen !is Screen.Login && screen !is Screen.Game &&
+                screen !is Screen.SpecialBoard
     ) {
         when (screen) {
 
@@ -752,7 +773,7 @@ fun MinesweeperApp(
         bottomBar = {
 
 
-            if (screen !is Screen.Login && screen !is Screen.Game && screen !is Screen.Celebration && screen !is Screen.Feedback && screen !is Screen.HowToPlay && screen !is Screen.Settings && screen !is Screen.Tournament) {
+            if (screen !is Screen.Login && screen !is Screen.Game && screen !is Screen.SpecialBoard && screen !is Screen.Celebration && screen !is Screen.Feedback && screen !is Screen.HowToPlay && screen !is Screen.Settings && screen !is Screen.Tournament) {
 
                 BottomNavbar(
                     selectedItem = selectedBottomNavItem,
@@ -926,7 +947,16 @@ fun MinesweeperApp(
                         },
 
                         onStartGame = {
-                            viewModel.startGame(selectedDifficulty)
+                            if (specialBoardSelected) {
+                                viewModel.startSpecialBoard()
+                            } else {
+                                viewModel.startGame(selectedDifficulty)
+                            }
+                        },
+
+                        specialBoardSelected = specialBoardSelected,
+                        onSpecialBoardToggle = {
+                            specialBoardSelected = !specialBoardSelected
                         },
 
                         onOpenSettings = {
@@ -1174,7 +1204,9 @@ fun MinesweeperApp(
                     HowToPlayScreen(
                         onBack = {
                             exitDetour(fallback = Screen.Settings)
-                        }
+                        },
+                        // Opened from the Special Board's help button.
+                        startAtSpecialBoard = returnToGame && specialRun != null && gameState == null
                     )
                 }
 
@@ -1295,6 +1327,40 @@ fun MinesweeperApp(
                     } else {
 
                         screen = Screen.Home
+                    }
+                }
+
+                /*
+                 * SPECIAL BOARD (endless)
+                 */
+                is Screen.SpecialBoard -> {
+
+                    val run = specialRun
+
+                    if (run != null) {
+                        SpecialBoardScreen(
+                            run = run,
+                            lives = lifeStatus.hearts,
+                            maxLives = lifeStatus.maxHearts,
+                            onCellTap = { index -> viewModel.revealSpecialCell(index) },
+                            onCellLongPress = { index -> viewModel.toggleSpecialFlag(index) },
+                            onLeave = {
+                                viewModel.leaveSpecialBoard()
+                                screen = Screen.Home
+                            },
+                            onGetLives = { viewModel.openHeartsDialog() },
+                            onContinue = { viewModel.continueSpecialBoard() },
+                            onHowToPlay = {
+                                returnToGame = true
+                                screen = Screen.HowToPlay
+                            },
+                            boardTheme = equippedBoardTheme?.style,
+                            cellSkinStyle = equippedCellSkin?.style,
+                            themeVariant = themeVariant
+                        )
+                    } else {
+                        // No run (process restarted, or it ended): back to Home.
+                        LaunchedEffect(Unit) { screen = Screen.Home }
                     }
                 }
 
@@ -1543,6 +1609,7 @@ fun MinesweeperApp(
                     onGetDiamonds = {
                         viewModel.dismissHeartsDialog()
                         if (screen is Screen.Game) viewModel.goBackToHome()
+                        if (screen is Screen.SpecialBoard) viewModel.leaveSpecialBoard()
                         selectedBottomNavItem = BottomNavItem.STORE
                         screen = Screen.Store
                     },

@@ -133,6 +133,7 @@ dependencies {
     implementation(project(":feature:celebration"))
     implementation(project(":feature:profile"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:specialboard"))
 
     // Android / Compose
     implementation(libs.androidx.lifecycle.viewmodel.compose)

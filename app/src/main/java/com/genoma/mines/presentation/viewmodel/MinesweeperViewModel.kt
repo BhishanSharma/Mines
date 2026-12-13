@@ -88,6 +88,10 @@ import com.genoma.mines.wallet.data.RedeemStatus
 import com.genoma.mines.wallet.data.WalletRepository
 import com.genoma.mines.wallet.data.WalletRepositoryImpl
 import com.genoma.mines.wallet.data.remote.FirestoreWalletRepository
+import com.genoma.mines.specialboard.domain.EndlessBoard
+import com.genoma.mines.specialboard.domain.SpecialBoardRules
+import com.genoma.mines.specialboard.domain.SpecialRunState
+import com.genoma.mines.specialboard.domain.SpecialRunStatus
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -1253,6 +1257,223 @@ class MinesweeperViewModel(
         timerJob?.cancel()
         game = null
         _gameState.value = null
+    }
+
+    // ---------------------------------------------------------------------
+    // Special Board: an endless board. Each mine costs one Life and the run
+    // goes on; every SpecialBoardRules.MILESTONE_CELLS safe cells pay Coins.
+    // ---------------------------------------------------------------------
+
+    private var specialBoard: EndlessBoard? = null
+    private var specialRunId: String? = null
+
+    // Captured at the start, so a session change mid-run can never charge
+    // or pay another wallet.
+    private var specialRunOwner: String? = null
+    private var specialMilestonesPaid = 0
+    private var startSpecialJob: Job? = null
+
+    private val _specialRun = MutableStateFlow<SpecialRunState?>(null)
+    val specialRun: StateFlow<SpecialRunState?> = _specialRun.asStateFlow()
+
+    /** Starts a fresh endless run when the player has a Life to spend. */
+    fun startSpecialBoard() {
+        if (startSpecialJob?.isActive == true || startGameJob?.isActive == true) return
+
+        if (remoteConfig.maintenanceMode) {
+            _redeemResultMessage.value = remoteConfig.maintenanceMessage
+            return
+        }
+
+        startSpecialJob = viewModelScope.launch {
+            try {
+                if (lives.getStatus().hearts <= 0) {
+                    _showHeartsDialog.value = true
+                    return@launch
+                }
+
+                val board = EndlessBoard()
+                specialBoard = board
+                specialRunId = UUID.randomUUID().toString()
+                specialRunOwner = settlements.currentOwner()
+                specialMilestonesPaid = 0
+                _specialRun.value = SpecialRunState(board = board.snapshot())
+            } catch (_: Exception) {
+                _redeemResultMessage.value =
+                    "Couldn't start the Special Board. Check your connection and try again."
+            }
+        }
+    }
+
+    fun revealSpecialCell(index: Int) {
+        val board = specialBoard ?: return
+        val run = _specialRun.value ?: return
+        if (run.status != SpecialRunStatus.PLAYING) return
+        if (!isSpecialRunOwnerCurrent()) return
+
+        val result = board.reveal(index)
+        if (!result.changed) return
+
+        _specialRun.value = run.copy(
+            board = board.snapshot(),
+            status = if (result.hitMine) SpecialRunStatus.LOSING_LIFE else run.status
+        )
+
+        // A chord can clear cells and then hit a mine in one tap: pay first.
+        val milestonePaid = paySpecialMilestones(board.safeCellsCleared)
+        if (result.hitMine) chargeSpecialMine(mineNumber = board.minesHit)
+
+        when {
+            result.hitMine -> feedback.explosion(
+                soundEnabled = _soundEnabled.value,
+                hapticsEnabled = _hapticsEnabled.value
+            )
+
+            // A cleared band moved the board, or Coins were earned.
+            milestonePaid || result.shifts.isNotEmpty() -> feedback.achievementUnlocked(
+                soundEnabled = _soundEnabled.value,
+                hapticsEnabled = _hapticsEnabled.value
+            )
+
+            else -> feedback.tap(
+                soundEnabled = _soundEnabled.value,
+                hapticsEnabled = _hapticsEnabled.value
+            )
+        }
+    }
+
+    fun toggleSpecialFlag(index: Int) {
+        val board = specialBoard ?: return
+        val run = _specialRun.value ?: return
+        if (run.status != SpecialRunStatus.PLAYING) return
+
+        if (board.toggleFlag(index)) {
+            feedback.flag(
+                soundEnabled = _soundEnabled.value,
+                hapticsEnabled = _hapticsEnabled.value
+            )
+            _specialRun.value = run.copy(board = board.snapshot())
+        }
+    }
+
+    /** Resumes a run frozen for lack of Lives, once the player has one again. */
+    fun continueSpecialBoard() {
+        val runId = specialRunId ?: return
+        if (_specialRun.value?.status != SpecialRunStatus.OUT_OF_LIVES) return
+
+        viewModelScope.launch {
+            val hearts = try {
+                lives.getStatus().hearts
+            } catch (exception: Exception) {
+                Log.w(TAG, "Couldn't read Lives to resume the Special Board", exception)
+                null
+            }
+            val current = _specialRun.value ?: return@launch
+            if (specialRunId != runId || current.status != SpecialRunStatus.OUT_OF_LIVES) return@launch
+
+            if (hearts != null && hearts > 0) {
+                _specialRun.value = current.copy(status = SpecialRunStatus.PLAYING)
+            } else {
+                _showHeartsDialog.value = true
+            }
+        }
+    }
+
+    /** Ends the run. Coins and Lives already settled stay settled. */
+    fun leaveSpecialBoard() {
+        startSpecialJob?.cancel()
+        specialBoard = null
+        specialRunId = null
+        specialRunOwner = null
+        specialMilestonesPaid = 0
+        _specialRun.value = null
+    }
+
+    /** A sign-in or sign-out mid-run ends it, so it can't touch the new wallet. */
+    private fun isSpecialRunOwnerCurrent(): Boolean {
+        if (specialRunOwner == settlements.currentOwner()) return true
+        leaveSpecialBoard()
+        return false
+    }
+
+    /**
+     * Charges the Life for the run's [mineNumber]th mine, then freezes the
+     * board if none are left. Numbered, not keyed by cell: a cell that leaves
+     * the board and comes back is hidden again, and hitting it again costs again.
+     */
+    private fun chargeSpecialMine(mineNumber: Int) {
+        val runId = specialRunId ?: return
+        val owner = specialRunOwner ?: return
+        val settlement = PendingSettlement(
+            id = "special-$runId-mine-$mineNumber",
+            owner = owner,
+            type = WalletTransactionType.GAME_LOSS,
+            plan = SettlementPlan(lifeDebit = 1),
+            createdAtMillis = System.currentTimeMillis()
+        )
+
+        viewModelScope.launch {
+            val outcome = try {
+                settlements.submit(settlement)
+            } catch (exception: Exception) {
+                Log.w(TAG, "Couldn't queue Special Board Life ${settlement.id}", exception)
+                null
+            }
+            if (outcome == SettlementResult.Queued) {
+                _redeemResultMessage.value =
+                    "You're offline. Your Lives will update when you reconnect."
+            }
+
+            val hearts = try {
+                lives.getStatus().hearts
+            } catch (exception: Exception) {
+                Log.w(TAG, "Couldn't read Lives after a Special Board mine", exception)
+                null
+            }
+
+            val current = _specialRun.value ?: return@launch
+            if (specialRunId != runId || current.status != SpecialRunStatus.LOSING_LIFE) return@launch
+
+            val outOfLives = hearts != null && hearts <= 0
+            _specialRun.value = current.copy(
+                status = if (outOfLives) SpecialRunStatus.OUT_OF_LIVES else SpecialRunStatus.PLAYING
+            )
+            if (outOfLives) _showHeartsDialog.value = true
+        }
+    }
+
+    /**
+     * Pays every milestone reached and not yet paid, one settlement each.
+     * Returns true when at least one was paid.
+     */
+    private fun paySpecialMilestones(safeCells: Int): Boolean {
+        val runId = specialRunId ?: return false
+        val owner = specialRunOwner ?: return false
+        val reached = SpecialBoardRules.milestonesReached(safeCells)
+        if (reached <= specialMilestonesPaid) return false
+
+        val newMilestones = (specialMilestonesPaid + 1)..reached
+        specialMilestonesPaid = reached
+        val earned = newMilestones.count() * SpecialBoardRules.MILESTONE_COINS
+        _specialRun.value = _specialRun.value?.let { it.copy(coinsEarned = it.coinsEarned + earned) }
+
+        viewModelScope.launch {
+            for (milestone in newMilestones) {
+                val settlement = PendingSettlement(
+                    id = "special-$runId-m$milestone",
+                    owner = owner,
+                    type = WalletTransactionType.GAME_WIN,
+                    plan = SettlementPlan(coinCredit = SpecialBoardRules.MILESTONE_COINS),
+                    createdAtMillis = System.currentTimeMillis()
+                )
+                try {
+                    settlements.submit(settlement)
+                } catch (exception: Exception) {
+                    Log.w(TAG, "Couldn't queue Special Board milestone ${settlement.id}", exception)
+                }
+            }
+        }
+        return true
     }
 
     /** Stops queued wallet results from re-creating an account that is being deleted. */

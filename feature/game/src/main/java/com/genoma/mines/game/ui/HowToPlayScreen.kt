@@ -27,6 +27,11 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -114,10 +119,60 @@ private val heartsAndScoring = listOf(
     )
 )
 
+// Keep the numbers in step with SpecialBoardRules (feature:specialboard),
+// which this module can't depend on.
+private val specialBoard = listOf(
+    HowToPlayStep(
+        icon = Icons.Filled.AllInclusive,
+        title = "A board with no end",
+        description = "Tap Special Board next to Choose Difficulty on Home. You always see a 9×9 board, but it never runs out. There's no timer and no finish line."
+    ),
+    HowToPlayStep(
+        icon = Icons.Filled.OpenWith,
+        title = "Clear an edge to move on",
+        description = "Dig every safe cell in the top, bottom, left or right 3 rows or columns. That band slides away and 3 fresh rows or columns join on the opposite side, so the board stays 9×9."
+    ),
+    HowToPlayStep(
+        art = { BoardFlag(modifier = Modifier.size(26.dp)) },
+        title = "Flags are optional",
+        description = "A band is cleared once its safe cells are dug; its mines don't need flags. A flag on a safe cell keeps that band from clearing, so remove wrong flags."
+    ),
+    HowToPlayStep(
+        icon = Icons.Filled.Numbers,
+        title = "Numbers see past the edge",
+        description = "A number on the edge also counts mines just outside the board. You'll see those cells when the board moves."
+    ),
+    HowToPlayStep(
+        icon = Icons.Filled.Favorite,
+        title = "A mine costs 1 heart",
+        description = "Hit a mine and you lose 1 heart, but the run keeps going. With no hearts left the board waits while you refill or watch an ad, then you carry on where you stopped."
+    ),
+    HowToPlayStep(
+        icon = Icons.Filled.MonetizationOn,
+        title = "Earn Coins as you go",
+        description = "Every 50 safe cells you clear pays 5 Coins. Leaving the board ends the run, and the Coins you earned stay in your wallet."
+    )
+)
+
+/**
+ * @param startAtSpecialBoard opens scrolled to the Special Board section,
+ * for the help button on that board.
+ */
 @Composable
 fun HowToPlayScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    startAtSpecialBoard: Boolean = false
 ) {
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(startAtSpecialBoard) {
+        if (startAtSpecialBoard) {
+            // Wait for the first layout, so the scroll range is known.
+            withFrameNanos { }
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+
     ScreenSurface(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -131,7 +186,7 @@ fun HowToPlayScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = HowToPlaySpacing.screenHorizontal)
                     .padding(top = 8.dp, bottom = HowToPlaySpacing.screenBottom)
             ) {
@@ -144,6 +199,10 @@ fun HowToPlayScreen(
                 Spacer(modifier = Modifier.height(HowToPlaySpacing.sectionGap))
 
                 HowToPlaySection(title = "HEARTS & SCORING", steps = heartsAndScoring)
+
+                Spacer(modifier = Modifier.height(HowToPlaySpacing.sectionGap))
+
+                HowToPlaySection(title = "SPECIAL BOARD", steps = specialBoard)
             }
         }
     }
