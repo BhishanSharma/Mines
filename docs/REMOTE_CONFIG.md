@@ -250,3 +250,10 @@ Examples that fit this model
 | Ads (flags, caps, prize table) | TBD |
 | Maintenance / banner | TBD |
 | Store promotion | TBD |
+## More Games listing
+
+Set the Firebase Remote Config string `more_games_play_store_url` to a public
+Google Play app listing in the form `https://play.google.com/store/apps/details?id=com.example.game`.
+The More Games tab reads the name and icon from the listing when opened. Leave
+the value empty to show the default More Games screen. If the listing metadata
+is unavailable, the tab still offers a link to Google Play.

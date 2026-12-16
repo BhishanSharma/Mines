@@ -60,7 +60,8 @@ data class RemoteConfigSnapshot(
     val newThemeEnabled: Boolean = false,
     val tournamentEnabled: Boolean = false,
     val deleteAccountEnabled: Boolean = true,
-    val luckAdsFeatureEnabled: Boolean = false
+    val luckAdsFeatureEnabled: Boolean = false,
+    val moreGamesPlayStoreUrl: String = ""
 ) {
     val lifeRegenIntervalMillis: Long
         get() = lifeRegenIntervalMinutes * 60_000L

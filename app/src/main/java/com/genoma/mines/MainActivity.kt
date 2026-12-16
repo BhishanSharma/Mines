@@ -1402,6 +1402,7 @@ fun MinesweeperApp(
 
                 is Screen.MoreGames -> {
                     MoreGamesScreen(
+                        playStoreUrl = remoteConfig.moreGamesPlayStoreUrl,
                         onPlayClick = {
                             selectedBottomNavItem = BottomNavItem.HOME
                             screen = Screen.Home
