@@ -60,10 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.genoma.mines.core.theme.MinesTheme
+
+private const val PRIVACY_POLICY_URL = "https://mines.genoma.in/privacy-policy/"
 
 private object SettingsSpacing {
     val screenHorizontal = 16.dp
@@ -96,6 +99,7 @@ fun SettingsScreen(
     deleteAccountEnabled: Boolean = true
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val appVersion = getInstalledAppVersion(context)
 
     val canShowDeleteAccount = isSignedIn && deleteAccountEnabled
@@ -338,6 +342,13 @@ fun SettingsScreen(
                         onClick = onPrivacyOptionsClick
                     )
                 }
+
+                SettingActionRow(
+                    icon = Icons.Filled.PrivacyTip,
+                    title = "Privacy Policy",
+                    subtitle = "Read how Mines handles your data",
+                    onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                )
 
                 // Version
                 SettingInfoRow(
